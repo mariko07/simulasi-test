@@ -1,0 +1,189 @@
+import React, { useState } from 'react';
+import { appStore } from '../../services/store';
+import { ImageWithFallback } from '../../components/common/ImageWithFallback';
+import { ChevronRight, ArrowRight, BookOpen, Clock, Tag } from 'lucide-react';
+
+interface ArticlesPageProps {
+  onNavigate: (view: string, param?: string) => void;
+}
+
+export const ArticlesPage: React.FC<ArticlesPageProps> = ({ onNavigate }) => {
+  const state = appStore.getState();
+  const [selectedTag, setSelectedTag] = useState<string>('Semua');
+
+  const allTags = ['Semua', 'CPNS 2026', 'UTBK 2026', 'LPDP', 'BUMN 2026', 'Mindset'];
+
+  const filteredArticles = selectedTag === 'Semua'
+    ? state.articles
+    : state.articles.filter(a => a.tags.some(t => t.toLowerCase().includes(selectedTag.toLowerCase())));
+
+  return (
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-7">
+      {/* Header */}
+      <div className="max-w-2xl space-y-1.5">
+        <span className="text-xs font-bold text-[#0F9E9A] uppercase tracking-wider">
+          Pusat Edukasi & Strategi Ujian
+        </span>
+        <h1 className="text-xl sm:text-2xl font-bold text-[#304B47] tracking-tight">
+          Artikel, Tips & Wawasan Kelulusan
+        </h1>
+        <p className="text-sm sm:text-base text-[#687D78] leading-relaxed">
+          Kumpulan panduan teruji dari para widyaiswara, praktisi kurikulum, dan alumni berprestasi untuk mengoptimalkan persiapan ujian Anda.
+        </p>
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2">
+        {allTags.map((tag) => (
+          <button
+            key={tag}
+            onClick={() => setSelectedTag(tag)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+              selectedTag === tag
+                ? 'bg-[#0F9E9A] text-white shadow-xs'
+                : 'bg-white text-[#687D78] hover:text-[#304B47] border border-[#E3ECE7]'
+            }`}
+          >
+            {tag}
+          </button>
+        ))}
+      </div>
+
+      {/* Article Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
+        {filteredArticles.map((art) => (
+          <div
+            key={art.id}
+            onClick={() => onNavigate('public-article-detail', art.id)}
+            className="bg-white rounded-2xl border border-[#E3ECE7] hover:border-[#A8DDD5] hover:shadow-md transition-all overflow-hidden cursor-pointer flex flex-col justify-between"
+          >
+            <div>
+              <div className="h-36 sm:h-40 overflow-hidden bg-[#F8FAF9]">
+                <ImageWithFallback
+                  src={art.imageUrl}
+                  alt={art.title}
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                />
+              </div>
+
+              <div className="p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs text-[#687D78]">
+                  <span className="font-bold text-[#0F9E9A]">{art.category}</span>
+                  <span>·</span>
+                  <span>{art.readTimeMinutes} menit baca</span>
+                </div>
+
+                <h2 className="text-base font-bold text-[#304B47] leading-snug line-clamp-2 hover:text-[#0F9E9A]">
+                  {art.title}
+                </h2>
+
+                <p className="text-xs text-[#687D78] line-clamp-3 leading-relaxed">
+                  {art.summary}
+                </p>
+
+                <div className="pt-2 flex flex-wrap gap-1">
+                  {art.tags.slice(0, 3).map((t, idx) => (
+                    <span key={idx} className="text-[10px] bg-[#F8FAF9] text-[#687D78] px-2 py-0.5 rounded-md border border-[#E3ECE7]">
+                      #{t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 pt-0 text-xs font-bold text-[#0F9E9A] flex items-center justify-between border-t border-[#E3ECE7]/50 pt-3">
+              <span className="text-[#687D78] font-normal">{art.publishedAt}</span>
+              <span className="flex items-center gap-1">
+                Baca Artikel <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+interface ArticleDetailPageProps {
+  articleId: string;
+  onNavigate: (view: string, param?: string) => void;
+}
+
+export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ articleId, onNavigate }) => {
+  const state = appStore.getState();
+  const article = state.articles.find(a => a.id === articleId) || state.articles[0];
+  const relatedArticles = state.articles.filter(a => a.id !== article.id).slice(0, 3);
+
+  return (
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-xs text-[#687D78]">
+        <button onClick={() => onNavigate('public-home')} className="hover:text-[#0F9E9A]">Beranda</button>
+        <ChevronRight className="w-3.5 h-3.5" />
+        <button onClick={() => onNavigate('public-articles')} className="hover:text-[#0F9E9A]">Artikel</button>
+        <ChevronRight className="w-3.5 h-3.5" />
+        <span className="font-bold text-[#304B47] truncate max-w-xs">{article.category}</span>
+      </div>
+
+      {/* Article Title & Metadata */}
+      <div className="space-y-4">
+        <div className="inline-block px-3 py-1 rounded-full bg-[#E5F5ED] text-[#0F9E9A] text-xs font-bold border border-[#A8DDD5]">
+          {article.category}
+        </div>
+        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#304B47] tracking-tight leading-tight">
+          {article.title}
+        </h1>
+        <div className="flex items-center gap-3 text-xs text-[#687D78] pt-2 border-b border-[#E3ECE7] pb-4">
+          <span className="font-semibold text-[#304B47]">Penulis: {article.author}</span>
+          <span>·</span>
+          <span>Dipublikasikan: {article.publishedAt}</span>
+          <span>·</span>
+          <span>{article.readTimeMinutes} menit baca</span>
+        </div>
+      </div>
+
+      {/* Featured Image */}
+      <div className="overflow-hidden rounded-2xl border border-[#E3ECE7] aspect-[16/9] bg-[#F8FAF9]">
+        <ImageWithFallback
+          src={article.imageUrl}
+          alt={article.title}
+          className="w-full h-full object-cover"
+        />
+      </div>
+
+      {/* Article Summary Box */}
+      <div className="p-5 rounded-2xl bg-[#F8FAF9] border border-[#E3ECE7] text-sm text-[#304B47] font-medium leading-relaxed italic">
+        "{article.summary}"
+      </div>
+
+      {/* Article Body Content */}
+      <div className="prose prose-slate max-w-none text-[#304B47] space-y-4 text-sm sm:text-base leading-relaxed whitespace-pre-line font-normal">
+        {article.content}
+      </div>
+
+      {/* Tags */}
+      <div className="pt-6 border-t border-[#E3ECE7] flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-[#687D78]">Topik Terkait:</span>
+        {article.tags.map((t, idx) => (
+          <span key={idx} className="text-xs bg-white text-[#304B47] px-3 py-1 rounded-xl border border-[#E3ECE7]">
+            #{t}
+          </span>
+        ))}
+      </div>
+
+      {/* Recommended Practice CTA */}
+      <div className="p-8 rounded-3xl bg-[#E5F5ED] border border-[#A8DDD5] space-y-4 text-center">
+        <h3 className="text-lg font-bold text-[#304B47]">Siap Menguji Pemahaman Anda?</h3>
+        <p className="text-xs sm:text-sm text-[#687D78] max-w-md mx-auto">
+          Terapkan strategi yang telah Anda baca langsung ke dalam simulasi tryout interaktif bertimer.
+        </p>
+        <button
+          onClick={() => onNavigate('public-free-tryout')}
+          className="px-6 py-3 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white font-bold text-xs shadow-xs transition-colors"
+        >
+          Mulai Tryout Gratis Sekarang
+        </button>
+      </div>
+    </div>
+  );
+};
