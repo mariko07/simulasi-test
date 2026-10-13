@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Mail, Phone, MapPin, ExternalLink } from 'lucide-react';
+import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 
 interface FooterProps {
   onNavigate: (view: string) => void;
@@ -13,14 +14,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 lg:gap-8 mb-6">
           {/* Col 1: Brand & Identity */}
           <div className="lg:col-span-2 space-y-2.5">
-            <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-white text-[#0F9E9A] flex items-center justify-center font-black text-sm shadow-xs">
-                S
-              </span>
-              <span className="text-base font-extrabold tracking-tight text-white">
-                SimulasiTest
-              </span>
-            </div>
+            <button
+              onClick={() => onNavigate('public-home')}
+              className="text-left cursor-pointer hover:opacity-90 transition-opacity"
+            >
+              <SimulasiTestLogo variant="light" size="md" />
+            </button>
             <p className="text-xs text-[#E6F7F6] leading-relaxed max-w-sm">
               Platform simulasi ujian online dan tryout CBT modern untuk CPNS, UTBK-SNBT, Kedinasan, LPDP, dan Rekrutmen BUMN. Dilengkapi sistem pembahasan mendalam dan analisis progres belajar.
             </p>

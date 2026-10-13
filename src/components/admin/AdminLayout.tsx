@@ -21,6 +21,7 @@ import {
   TrendingUp,
   RotateCcw
 } from 'lucide-react';
+import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 
 interface AdminLayoutProps {
   currentView: string;
@@ -57,14 +58,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
       {/* 1. Desktop Admin Sidebar */}
       <aside className="hidden md:flex flex-col w-64 lg:w-72 bg-white border-r border-[#E3ECE7] shrink-0 sticky top-0 h-screen overflow-y-auto">
         <div className="p-5 border-b border-[#E3ECE7] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#0F9E9A] text-white flex items-center justify-center font-black text-sm">
-              S
-            </span>
-            <div>
-              <p className="font-extrabold text-[#304B47] text-base leading-none">SimulasiTest</p>
-              <p className="text-[11px] font-bold text-[#0F9E9A] mt-1">Konsol Administrasi</p>
-            </div>
+          <div>
+            <SimulasiTestLogo variant="dark" size="sm" />
+            <p className="text-[11px] font-bold text-[#0F9E9A] mt-1.5 pl-0.5">Konsol Administrasi</p>
           </div>
         </div>
 
@@ -185,11 +181,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
           <div className="relative w-72 bg-white h-full p-5 shadow-2xl flex flex-col justify-between z-10 overflow-y-auto">
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E3ECE7]">
-                <div className="flex items-center gap-2 font-extrabold text-[#304B47]">
-                  <span className="w-7 h-7 rounded-lg bg-[#0F9E9A] text-white flex items-center justify-center text-xs">S</span>
-                  <span>Menu Admin</span>
-                </div>
-                <button onClick={() => setMobileDrawerOpen(false)} className="p-1 text-[#687D78]">
+                <SimulasiTestLogo variant="dark" size="sm" />
+                <button onClick={() => setMobileDrawerOpen(false)} className="p-1 text-[#687D78] cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
               </div>

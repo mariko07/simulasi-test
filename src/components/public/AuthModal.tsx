@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { appStore } from '../../services/store';
 import { X, UserCheck, Shield, CheckCircle2, ArrowRight } from 'lucide-react';
+import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -88,12 +89,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-[#E3ECE7] p-4.5 z-10 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between pb-2.5 border-b border-[#E3ECE7]">
-          <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-md bg-[#0F9E9A] text-white flex items-center justify-center font-black text-xs">
-              S
-            </span>
-            <span className="font-extrabold text-[#304B47] text-base">SimulasiTest</span>
-          </div>
+          <SimulasiTestLogo variant="dark" size="sm" />
           <button
             onClick={onClose}
             className="p-1 rounded-lg text-[#687D78] hover:text-[#304B47] hover:bg-[#F8FAF9] transition-colors"

@@ -18,6 +18,7 @@ import {
   Bell,
   ChevronRight
 } from 'lucide-react';
+import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 
 interface MemberLayoutProps {
   currentView: string;
@@ -56,12 +57,10 @@ export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavig
         <div className="p-6 border-b border-white/15 flex items-center justify-between">
           <button
             onClick={() => onNavigate('public-home')}
-            className="flex items-center gap-2.5 font-extrabold text-white text-lg hover:text-[#E6F7F6] transition-colors"
+            className="hover:opacity-90 transition-opacity cursor-pointer text-left"
+            aria-label="SimulasiTest Beranda"
           >
-            <span className="w-8 h-8 rounded-xl bg-white text-[#0F9E9A] flex items-center justify-center font-black text-sm shadow-xs">
-              S
-            </span>
-            <span>SimulasiTest</span>
+            <SimulasiTestLogo variant="light" size="md" />
           </button>
         </div>
 
@@ -203,11 +202,8 @@ export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavig
           <div className="relative w-72 bg-[#0F9E9A] text-white h-full p-5 shadow-2xl flex flex-col justify-between z-10 overflow-y-auto">
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/15">
-                <div className="flex items-center gap-2 font-extrabold text-white">
-                  <span className="w-7 h-7 rounded-lg bg-white text-[#0F9E9A] flex items-center justify-center text-xs font-black shadow-xs">S</span>
-                  <span>SimulasiTest</span>
-                </div>
-                <button onClick={() => setMobileDrawerOpen(false)} className="p-1 text-[#C2F0EB] hover:text-white transition-colors">
+                <SimulasiTestLogo variant="light" size="sm" />
+                <button onClick={() => setMobileDrawerOpen(false)} className="p-1 text-[#C2F0EB] hover:text-white transition-colors cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
               </div>
