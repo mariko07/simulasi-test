@@ -1,0 +1,34 @@
+{
+  "name": "@simulasi-test/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "build": "bun build src/index.ts --target=bun --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test --env-file=.env --env-file=.env.local",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/db/migrate.ts",
+    "db:audit": "bun src/db/audit.ts",
+    "db:seed": "bun src/db/seed.ts",
+    "db:seed-master": "bun src/db/seed-master.ts",
+    "db:seed-packages": "bun src/db/seed-packages.ts",
+    "db:seed-business": "bun src/db/seed-business.ts"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.7.0",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.10.0",
+    "mysql2": "^3.15.0",
+    "pdf-parse": "^2.4.5",
+    "redis": "^5.8.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "drizzle-kit": "^0.31.11",
+    "pdf-lib": "^1.17.1",
+    "typescript": "^5.9.0"
+  }
+}

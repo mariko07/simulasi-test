@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `is_simulation` boolean DEFAULT false NOT NULL;

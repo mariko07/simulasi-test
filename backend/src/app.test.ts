@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'bun:test';
+import { createApp } from './app';
+
+const app = createApp('http://localhost:3000');
+
+describe('API foundation', () => {
+  it('serves a liveness check without external services', async () => {
+    const response = await app.request('/api/v1/health');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', service: 'simulasi-test-api' });
+  });
+
+  it('allows the configured frontend origin', async () => {
+    const response = await app.request('/api/v1/health', { headers: { Origin: 'http://localhost:3000' } });
+    expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:3000');
+  });
+
+  it('validates JSON input', async () => {
+    const response = await app.request('/api/v1/system/echo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '' }) });
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('uses a consistent not found response', async () => {
+    const response = await app.request('/api/v1/missing');
+    expect(response.status).toBe(404);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('NOT_FOUND');
+  });
+});

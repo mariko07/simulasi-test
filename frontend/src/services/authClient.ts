@@ -1,0 +1,13 @@
+import { apiClient } from './apiClient';
+import type { UserProfile } from '../types';
+
+type AuthResponse = { data: { user: UserProfile } };
+
+export const authClient = {
+  register: (input: { name: string; email: string; password: string; phone?: string }) => apiClient.post<AuthResponse>('/auth/register', input),
+  login: (input: { email: string; password: string }) => apiClient.post<AuthResponse>('/auth/login', input),
+  me: () => apiClient.get<AuthResponse>('/auth/me'),
+  session: () => apiClient.get<{ data: { user: UserProfile | null } }>('/auth/session'),
+  logout: () => apiClient.post<{ data: { success: boolean } }>('/auth/logout', {}),
+  guest: () => apiClient.post<AuthResponse>('/auth/guest', {}),
+};
