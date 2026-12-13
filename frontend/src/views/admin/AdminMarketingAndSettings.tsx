@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { appStore } from '../../services/store';
-import { businessClient } from '../../services/businessClient';
+import { businessClient, type PaymentAccountInput } from '../../services/businessClient';
+import { assetUrl } from '../../services/apiClient';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { toast } from '../../services/toast';
-import { Article, LeadPartner, SupportTicket } from '../../types';
+import { Article, LeadPartner, SupportTicket, type PaymentAccount } from '../../types';
 import { 
   FileText, 
   MessageSquare, 
@@ -16,7 +18,10 @@ import {
   ExternalLink, 
   X,
   Mail,
-  Phone
+  Phone,
+  Landmark,
+  QrCode,
+  Trash2
 } from 'lucide-react';
 
 interface AdminViewsProps {
@@ -401,6 +406,8 @@ export const AdminSettings: React.FC<AdminViewsProps> = () => {
         <p className="text-xs text-[#687D78]">Ringkasan konfigurasi dan penyegaran data administrasi.</p>
       </div>
 
+      {appStore.getState().currentUser.role === 'super_admin' && <PaymentAccountsManager />}
+
       <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
         <div className="space-y-3">
           <h3 className="text-sm font-bold text-[#304B47]">Konfigurasi Aplikasi</h3>
@@ -439,6 +446,165 @@ export const AdminSettings: React.FC<AdminViewsProps> = () => {
           </button>
         </div>
       </div>
+    </div>
+  );
+};
+
+// --- PAYMENT ACCOUNTS (bank transfer and QRIS) ---
+const emptyAccount: PaymentAccountInput = { type: 'bank', label: '', accountNumber: '', accountHolder: '', qrImageUrl: null, isActive: true, sortOrder: 0 };
+
+const PaymentAccountsManager: React.FC = () => {
+  const [accounts, setAccounts] = useState<PaymentAccount[] | null>(null);
+  const [editing, setEditing] = useState<{ id?: string; value: PaymentAccountInput } | null>(null);
+  const [deleting, setDeleting] = useState<PaymentAccount | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const load = () => businessClient.adminPaymentAccounts().then(setAccounts).catch(error => { setAccounts([]); toast.error(error, 'Gagal memuat metode pembayaran'); });
+  useEffect(() => { void load(); }, []);
+
+  const update = (patch: Partial<PaymentAccountInput>) => setEditing(current => current && { ...current, value: { ...current.value, ...patch } });
+
+  const handleQrFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { setFormError('Ukuran gambar QR maksimal 2 MB.'); return; }
+    setUploading(true); setFormError('');
+    try { update({ qrImageUrl: await businessClient.uploadPaymentImage(file) }); }
+    catch (error) { setFormError(error instanceof Error ? error.message : 'Gagal mengunggah gambar QR'); }
+    finally { setUploading(false); }
+  };
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editing || saving) return;
+    const value = editing.value;
+    if (value.type === 'bank' && !value.accountNumber?.trim()) { setFormError('Nomor rekening wajib diisi.'); return; }
+    if (value.type === 'qris' && !value.qrImageUrl) { setFormError('Upload gambar QRIS terlebih dahulu.'); return; }
+    setSaving(true); setFormError('');
+    const input = { ...value, accountNumber: value.type === 'bank' ? value.accountNumber : null, qrImageUrl: value.type === 'qris' ? value.qrImageUrl : null };
+    try {
+      if (editing.id) await businessClient.updatePaymentAccount(editing.id, input); else await businessClient.createPaymentAccount(input);
+      toast.success('Metode pembayaran disimpan');
+      setEditing(null); await load();
+    } catch (error) { setFormError(error instanceof Error ? error.message : 'Gagal menyimpan'); }
+    finally { setSaving(false); }
+  };
+
+  const handleDelete = async () => {
+    if (!deleting) return;
+    try { await businessClient.deletePaymentAccount(deleting.id); toast.success('Metode pembayaran dihapus'); setDeleting(null); await load(); }
+    catch (error) { toast.error(error, 'Gagal menghapus'); }
+  };
+
+  const inputClass = 'w-full px-3 py-2 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] focus:outline-none focus:border-[#0F9E9A]';
+
+  return (
+    <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-[#304B47]">Rekening & QRIS Pembayaran</h3>
+          <p className="text-xs text-[#687D78]">Ditampilkan ke member saat top up poin. Order yang sudah dibuat tetap memakai data saat order dibuat.</p>
+        </div>
+        <button type="button" onClick={() => { setFormError(''); setEditing({ value: { ...emptyAccount, sortOrder: accounts?.length ?? 0 } }); }} className="shrink-0 px-3 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white text-xs font-bold flex items-center gap-1.5">
+          <Plus className="w-3.5 h-3.5" />Tambah
+        </button>
+      </div>
+
+      {accounts === null ? <p className="text-xs text-[#687D78]">Memuat...</p> : accounts.length === 0 ? (
+        <p className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Belum ada rekening atau QRIS. Member belum bisa top up sampai minimal satu metode aktif.</p>
+      ) : (
+        <div className="space-y-2">
+          {accounts.map(account => (
+            <div key={account.id} className="p-3.5 rounded-2xl border border-[#E3ECE7] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#F8FAF9] border border-[#E3ECE7] flex items-center justify-center text-[#0F9E9A] shrink-0 overflow-hidden">
+                  {account.type === 'qris' && account.qrImageUrl ? <img src={assetUrl(account.qrImageUrl)} alt="" className="w-full h-full object-cover" /> : account.type === 'bank' ? <Landmark className="w-5 h-5" /> : <QrCode className="w-5 h-5" />}
+                </div>
+                <div className="min-w-0 text-xs">
+                  <p className="font-bold text-[#304B47] truncate">{account.type === 'bank' ? `${account.label} · ${account.accountNumber}` : `QRIS ${account.label}`}</p>
+                  <p className="text-[#687D78] truncate">a.n. {account.accountHolder}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${account.isActive ? 'bg-[#E5F5ED] text-[#0F9E9A]' : 'bg-gray-100 text-gray-600'}`}>{account.isActive ? 'Aktif' : 'Nonaktif'}</span>
+                <button type="button" onClick={() => { setFormError(''); const { id, createdAt: _createdAt, ...value } = account; setEditing({ id, value }); }} className="p-2 rounded-lg border border-[#E3ECE7] hover:bg-[#F8FAF9]" aria-label="Ubah"><Edit className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={() => setDeleting(account)} className="p-2 rounded-lg border border-[#E3ECE7] hover:bg-red-50 text-red-600" aria-label="Hapus"><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#304B47]/40 backdrop-blur-xs" onClick={() => setEditing(null)} />
+          <form onSubmit={handleSave} role="dialog" aria-modal="true" className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#E3ECE7] p-6 z-10 space-y-3 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E3ECE7]">
+              <h3 className="text-base font-extrabold text-[#304B47]">{editing.id ? 'Ubah' : 'Tambah'} Metode Pembayaran</h3>
+              <button type="button" onClick={() => setEditing(null)} aria-label="Tutup" className="p-1.5 rounded-lg hover:bg-[#F8FAF9]"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {(['bank', 'qris'] as const).map(type => (
+                <button key={type} type="button" onClick={() => update({ type })} className={`py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${editing.value.type === type ? 'bg-[#E5F5ED] border-[#0F9E9A] text-[#0F9E9A]' : 'border-[#E3ECE7] text-[#687D78]'}`}>
+                  {type === 'bank' ? <><Landmark className="w-4 h-4" />Rekening Bank</> : <><QrCode className="w-4 h-4" />QRIS</>}
+                </button>
+              ))}
+            </div>
+            <label className="block space-y-1 text-xs font-bold text-[#304B47]">
+              <span>{editing.value.type === 'bank' ? 'Nama Bank' : 'Nama Merchant QRIS'}</span>
+              <input required minLength={2} maxLength={128} value={editing.value.label} onChange={e => update({ label: e.target.value })} placeholder={editing.value.type === 'bank' ? 'BCA' : 'Simulasi Test'} className={inputClass} />
+            </label>
+            {editing.value.type === 'bank' && (
+              <label className="block space-y-1 text-xs font-bold text-[#304B47]">
+                <span>Nomor Rekening</span>
+                <input required inputMode="numeric" maxLength={63} value={editing.value.accountNumber ?? ''} onChange={e => update({ accountNumber: e.target.value })} placeholder="1234567890" className={inputClass} />
+              </label>
+            )}
+            <label className="block space-y-1 text-xs font-bold text-[#304B47]">
+              <span>Atas Nama</span>
+              <input required minLength={2} maxLength={255} value={editing.value.accountHolder} onChange={e => update({ accountHolder: e.target.value })} placeholder="PT Simulasi Test Indonesia" className={inputClass} />
+            </label>
+            {editing.value.type === 'qris' && (
+              <div className="space-y-1.5 text-xs">
+                <span className="font-bold text-[#304B47]">Gambar QRIS</span>
+                {editing.value.qrImageUrl && <img src={assetUrl(editing.value.qrImageUrl)} alt="QRIS" className="w-40 h-40 object-contain rounded-xl border border-[#E3ECE7]" />}
+                <label className="inline-block px-3 py-2 rounded-xl border border-[#E3ECE7] font-bold text-[#304B47] cursor-pointer hover:bg-[#F8FAF9]">
+                  {uploading ? 'Mengunggah...' : editing.value.qrImageUrl ? 'Ganti Gambar' : 'Upload Gambar QRIS'}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleQrFile} disabled={uploading} className="hidden" />
+                </label>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3 items-end">
+              <label className="block space-y-1 text-xs font-bold text-[#304B47]">
+                <span>Urutan Tampil</span>
+                <input type="number" min={0} max={1000} value={editing.value.sortOrder} onChange={e => update({ sortOrder: Number(e.target.value) || 0 })} className={inputClass} />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-bold text-[#304B47] pb-2">
+                <input type="checkbox" checked={editing.value.isActive} onChange={e => update({ isActive: e.target.checked })} />
+                Aktif (tampil ke member)
+              </label>
+            </div>
+            {formError && <p role="alert" className="text-xs text-red-700">{formError}</p>}
+            <div className="pt-2 border-t border-[#E3ECE7] flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-xl border border-[#E3ECE7] text-xs font-semibold text-[#687D78]">Batal</button>
+              <button type="submit" disabled={saving || uploading} className="px-4 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] disabled:opacity-50 text-white text-xs font-bold">{saving ? 'Menyimpan...' : 'Simpan'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmModal
+        isOpen={!!deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={handleDelete}
+        title="Hapus metode pembayaran?"
+        description={deleting ? `${deleting.type === 'bank' ? deleting.label + ' ' + deleting.accountNumber : 'QRIS ' + deleting.label} tidak akan tampil lagi ke member. Order yang sudah dibuat tidak terpengaruh. Untuk menyembunyikan sementara, cukup nonaktifkan.` : ''}
+        confirmText="Hapus"
+        isDestructive
+      />
     </div>
   );
 };

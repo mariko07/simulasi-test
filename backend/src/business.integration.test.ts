@@ -1,21 +1,23 @@
 import { expect, it } from 'bun:test';
 import { eq } from 'drizzle-orm';
+import { unlink } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createApp } from './app';
+import { imageDir } from './modules/uploads/routes';
 import { closeRedis } from './cache/client';
 import { closeDatabase, getDb } from './db/client';
-import { articles, orders, partnerLeads, pointCorrections, pointLedger, supportTickets, userPackages, users, packages, packageQuestions } from './db/schema';
+import { articles, orders, partnerLeads, paymentAccounts, pointCorrections, pointLedger, supportTickets, userPackages, users, packages, packageQuestions } from './db/schema';
 
 const run = process.env.DATABASE_URL && process.env.REDIS_URL && process.env.SEED_ADMIN_PASSWORD ? it : it.skip;
 const app = createApp('http://localhost:3000');
 const json = (method: string, body: unknown, cookie?: string) => ({ method, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie, Origin: 'http://localhost:3000' } : {}) }, body: JSON.stringify(body) });
 
 run('dashboard, top up, ledger, package purchase, profile, member control and authorization', async () => {
-  const db = getDb(), suffix = crypto.randomUUID(); let userId = '', leadId = '', articleId = '';
+  const db = getDb(), suffix = crypto.randomUUID(); let userId = '', leadId = '', articleId = '', accountId = '';
   const previousEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'development';
   try {
     const adminResponse = await app.request('/api/v1/auth/login', json('POST', { email: process.env.SEED_ADMIN_EMAIL, password: process.env.SEED_ADMIN_PASSWORD }));
-    expect((await app.request('/api/v1/payment/webhook', json('POST', {}))).status).toBe(503);
     const admin = adminResponse.headers.get('set-cookie')!.split(';')[0];
     const registered = await app.request('/api/v1/auth/register', json('POST', { name: 'Business Tester', email: `business-${suffix}@example.test`, password: 'TestPassword123!' }));
     expect(registered.status).toBe(201);
@@ -24,32 +26,58 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
     const plans = (await (await app.request('/api/v1/payment/plans', { headers: { Cookie: member } })).json() as { data: { id: string; totalPoints: number; basePoints: number; bonusPoints: number }[] }).data;
     expect(plans.length).toBeGreaterThanOrEqual(1);
     const plan = plans[0], key = crypto.randomUUID();
-    process.env.NODE_ENV = 'production';
-    expect((await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentMethod: 'qris', idempotencyKey: crypto.randomUUID() }, member))).status).toBe(503);
-    process.env.NODE_ENV = 'development';
-    const created = await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentMethod: 'qris', idempotencyKey: key }, member));
+    // Admin sets up a bank account; members cannot.
+    const accountInput = { type: 'bank', label: 'Bank Uji', accountNumber: '1234567890', accountHolder: 'PT Uji Integrasi', isActive: true, sortOrder: 0 };
+    expect((await app.request('/api/v1/admin/payment/accounts', json('POST', accountInput, member))).status).toBe(403);
+    expect((await app.request('/api/v1/admin/payment/accounts', json('POST', { ...accountInput, accountNumber: null }, admin))).status).toBe(400);
+    const accountResponse = await app.request('/api/v1/admin/payment/accounts', json('POST', accountInput, admin));
+    expect(accountResponse.status).toBe(201);
+    accountId = (await accountResponse.json() as { data: { id: string } }).data.id;
+    const activeAccounts = (await (await app.request('/api/v1/payment/accounts', { headers: { Cookie: member } })).json() as { data: { id: string }[] }).data;
+    expect(activeAccounts.some(item => item.id === accountId)).toBe(true);
+    // Member creates an order with a unique transfer amount; replays are idempotent.
+    const created = await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: accountId, idempotencyKey: key }, member));
     expect(created.status).toBe(201);
-    const order = (await created.json() as { data: { id: string; status: string; isSimulation: boolean } }).data;
+    const order = (await created.json() as { data: { id: string; status: string; uniqueCode: number; transferAmount: number; rupiahAmount: number; paymentDetails: { accountNumber: string } } }).data;
     expect(order.status).toBe('pending');
-    expect(order.isSimulation).toBe(true);
-    const replay = await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentMethod: 'qris', idempotencyKey: key }, member));
+    expect(order.uniqueCode).toBeGreaterThanOrEqual(1);
+    expect(order.uniqueCode).toBeLessThanOrEqual(999);
+    expect(order.transferAmount).toBe(order.rupiahAmount + order.uniqueCode);
+    expect(order.paymentDetails.accountNumber).toBe('1234567890');
+    const replay = await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: accountId, idempotencyKey: key }, member));
     expect((await replay.json() as { data: { id: string } }).data.id).toBe(order.id);
-    expect((await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentMethod: 'ovo', idempotencyKey: key }, member))).status).toBe(409);
+    expect((await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: 'other-account', idempotencyKey: key }, member))).status).toBe(409);
     expect((await app.request('/api/v1/admin/business/data', { headers: { Cookie: member } })).status).toBe(403);
-    process.env.NODE_ENV = 'production';
-    expect((await app.request(`/api/v1/payment/orders/${order.id}/simulate`, json('POST', { status: 'paid' }, member))).status).toBe(404);
-    process.env.NODE_ENV = 'development';
-    expect((await app.request(`/api/v1/payment/orders/${order.id}/simulate`, json('POST', { status: 'paid' }, admin))).status).toBe(404);
+    // Member uploads a receipt; only PNG/JPG/GIF/WEBP are accepted.
+    const upload = (orderId: string, bytes: Uint8Array) => {
+      const form = new FormData(); form.append('file', new File([bytes], 'bukti.png'));
+      return app.request(`/api/v1/payment/orders/${orderId}/proof`, { method: 'POST', headers: { Cookie: member, Origin: 'http://localhost:3000' }, body: form });
+    };
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    expect((await upload(order.id, new TextEncoder().encode('<svg></svg>'))).status).toBe(400);
+    const proofResponse = await upload(order.id, png);
+    expect(proofResponse.status).toBe(200);
+    expect((await proofResponse.json() as { data: { status: string; hasProof: boolean } }).data).toMatchObject({ status: 'awaiting_review', hasProof: true });
+    expect((await app.request(`/api/v1/payment/orders/${order.id}/proof`, { headers: { Cookie: member } })).status).toBe(200);
+    expect((await app.request(`/api/v1/payment/orders/${order.id}/proof`, { headers: { Cookie: admin } })).status).toBe(200);
+    // Only admins approve; approving twice in parallel credits once.
+    expect((await app.request(`/api/v1/admin/payment/orders/${order.id}/approve`, json('POST', {}, member))).status).toBe(403);
     const [paid, duplicatePayment] = await Promise.all([
-      app.request(`/api/v1/payment/orders/${order.id}/simulate`, json('POST', { status: 'paid' }, member)),
-      app.request(`/api/v1/payment/orders/${order.id}/simulate`, json('POST', { status: 'paid' }, member)),
+      app.request(`/api/v1/admin/payment/orders/${order.id}/approve`, json('POST', {}, admin)),
+      app.request(`/api/v1/admin/payment/orders/${order.id}/approve`, json('POST', {}, admin)),
     ]);
     expect((await paid.json() as { data: { status: string; ledgerCredited: boolean } }).data).toMatchObject({ status: 'paid', ledgerCredited: true });
     expect(duplicatePayment.status).toBe(200);
+    expect((await app.request(`/api/v1/admin/payment/orders/${order.id}/reject`, json('POST', { note: 'Salah klik' }, admin))).status).toBe(409);
     const afterTopUp = await db.query.users.findFirst({ where: eq(users.id, userId) });
     expect(afterTopUp?.points).toBe(35 + plan.totalPoints);
     const creditRows = await db.select().from(pointLedger).where(eq(pointLedger.referenceId, order.id));
     expect(creditRows.length).toBe(plan.bonusPoints ? 2 : 1);
+    // A rejected order keeps its note and no longer accepts receipts.
+    const second = (await (await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: accountId, idempotencyKey: crypto.randomUUID() }, member))).json() as { data: { id: string } }).data;
+    expect((await app.request(`/api/v1/admin/payment/orders/${second.id}/reject`, json('POST', { note: 'Dana tidak ditemukan di mutasi' }, admin))).status).toBe(200);
+    expect((await upload(second.id, png)).status).toBe(409);
+    expect((await db.query.users.findFirst({ where: eq(users.id, userId) }))?.points).toBe(afterTopUp!.points);
     const catalog = (await (await app.request('/api/v1/packages')).json() as { data: { id: string; pointsCost: number; questionIds: string[] }[] }).data;
     const tooExpensive = catalog.find(item => item.pointsCost > afterTopUp!.points);
     if (tooExpensive) expect((await app.request(`/api/v1/exam/packages/${tooExpensive.id}/purchase`, json('POST', {}, member))).status).toBe(403);
@@ -70,14 +98,14 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
     expect((await profile.json() as { data: { name: string } }).data.name).toBe('Business Updated');
     const memberData = await app.request('/api/v1/member/data', { headers: { Cookie: member } });
     const data = (await memberData.json() as { data: { orders: unknown[]; ledgers: unknown[]; userPackages: unknown[] } }).data;
-    expect(data.orders.length).toBe(1);
+    expect(data.orders.length).toBe(2);
     expect(data.ledgers.length).toBeGreaterThanOrEqual(3);
     expect(data.userPackages.length).toBe(1);
     const dashboard = await app.request('/api/v1/admin/business/data', { headers: { Cookie: admin } });
-    const adminData = (await dashboard.json() as { data: { users: { id: string }[]; orders: { id: string; status: string; isSimulation: boolean }[] } }).data;
+    const adminData = (await dashboard.json() as { data: { users: { id: string }[]; orders: { id: string; status: string }[] } }).data;
     expect(adminData.users.some(user => user.id === userId)).toBe(true);
     expect(adminData.orders.length).toBeGreaterThanOrEqual(1);
-    expect(adminData.orders.find(item => item.id === order.id)?.isSimulation).toBe(true);
+    expect(adminData.orders.find(item => item.id === order.id)?.status).toBe('paid');
     const articleInput = { title: 'Artikel Uji Integrasi', slug: `artikel-${suffix}`, summary: 'Ringkasan', content: 'Konten lengkap.', category: 'Tips', readTimeMinutes: 5, author: 'Tim Akademik', tags: ['Uji'], metaTitle: 'Artikel Uji', metaDescription: 'Ringkasan', imageUrl: 'https://example.test/image.jpg' };
     const articleResponse = await app.request('/api/v1/admin/business/articles', json('POST', articleInput, admin));
     expect(articleResponse.status).toBe(201);
@@ -101,12 +129,14 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
       await db.delete(pointCorrections).where(eq(pointCorrections.userId, userId));
       await db.delete(pointLedger).where(eq(pointLedger.userId, userId));
       await db.delete(userPackages).where(eq(userPackages.userId, userId));
+      for (const row of await db.select().from(orders).where(eq(orders.userId, userId))) if (row.proofImage) await unlink(join(imageDir('proofs'), row.proofImage)).catch(() => undefined);
       await db.delete(orders).where(eq(orders.userId, userId));
       await db.delete(supportTickets).where(eq(supportTickets.userId, userId));
       await db.delete(users).where(eq(users.id, userId));
     }
     if (leadId) await db.delete(partnerLeads).where(eq(partnerLeads.id, leadId));
     if (articleId) await db.delete(articles).where(eq(articles.id, articleId));
+    if (accountId) await db.delete(paymentAccounts).where(eq(paymentAccounts.id, accountId));
     process.env.NODE_ENV = previousEnv;
     await closeRedis(); await closeDatabase();
   }

@@ -11,7 +11,7 @@ import { questionRoutes } from './modules/questions/routes';
 import { importRoutes } from './modules/questions/import-routes';
 import { publicPackageRoutes, adminPackageRoutes } from './modules/packages/routes';
 import { examRoutes } from './modules/exam/routes';
-import { paymentRoutes, paymentWebhookRoutes } from './modules/payment/routes';
+import { adminPaymentRoutes, paymentRoutes } from './modules/payment/routes';
 import { publicBusinessRoutes, memberBusinessRoutes, adminBusinessRoutes } from './modules/business/routes';
 import { adminUploadRoutes, publicUploadRoutes } from './modules/uploads/routes';
 
@@ -32,11 +32,11 @@ export function createApp(origin = loadEnv().FRONTEND_ORIGIN) {
   app.route('/api/v1', publicPackageRoutes);
   app.route('/api/v1/admin/packages', adminPackageRoutes);
   app.route('/api/v1/exam', examRoutes);
-  app.route('/api/v1/payment', paymentWebhookRoutes);
   app.route('/api/v1/payment', paymentRoutes);
   app.route('/api/v1', publicBusinessRoutes);
   app.route('/api/v1/member', memberBusinessRoutes);
   app.route('/api/v1/admin/business', adminBusinessRoutes);
+  app.route('/api/v1/admin/payment', adminPaymentRoutes);
   app.route('/api/v1/admin/master', adminMasterRoutes);
   app.route('/api/v1/admin/questions/import', importRoutes);
   app.route('/api/v1/admin/questions', questionRoutes);

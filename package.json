@@ -15,7 +15,8 @@
     "db:seed": "bun run --cwd backend db:seed",
     "db:seed-master": "bun run --cwd backend db:seed-master",
     "db:seed-packages": "bun run --cwd backend db:seed-packages",
-    "db:seed-business": "bun run --cwd backend db:seed-business"
+    "db:seed-business": "bun run --cwd backend db:seed-business",
+    "admin:create": "bun run --cwd backend admin:create"
   },
   "devDependencies": {
     "eslint": "^10.16.0",

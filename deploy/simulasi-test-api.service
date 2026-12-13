@@ -1,0 +1,30 @@
+# systemd unit for the Simulasi Test API. Copy to /etc/systemd/system/ and see docs/deploy.md.
+# Bun reads backend/.env from WorkingDirectory, so the same file serves the API, migrations and admin:create.
+
+[Unit]
+Description=Simulasi Test API (Bun)
+After=network.target mysql.service redis-server.service
+Wants=mysql.service redis-server.service
+
+[Service]
+Type=simple
+User=simulasi
+Group=simulasi
+WorkingDirectory=/var/www/simulasi-test/backend
+ExecStart=/usr/local/bin/bun src/index.ts
+# Home is read-only (ProtectHome), so turn off Bun's on-disk transpiler cache.
+Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+Restart=always
+RestartSec=3
+# Lets the API finish closing MySQL and Redis on SIGTERM.
+TimeoutStopSec=20
+
+# Hardening: the service may only write to the upload folder.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/simulasi-test/uploads
+
+[Install]
+WantedBy=multi-user.target

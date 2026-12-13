@@ -14,6 +14,7 @@ import { RoleSwitcherBar } from './components/common/RoleSwitcherBar';
 // Public Views
 const HomePage = React.lazy(() => import('./views/public/HomePage').then(module => ({ default: module.HomePage })));
 const KeunggulanPage = React.lazy(() => import('./views/public/KeunggulanPage').then(module => ({ default: module.KeunggulanPage })));
+const ResetPasswordPage = React.lazy(() => import('./views/public/ResetPasswordPage').then(module => ({ default: module.ResetPasswordPage })));
 const { CategoriesPage, CategoryDetailPage, PackageDetailPage, FreeTryoutPage, PointsPricingPage, ArticlesPage, ArticleDetailPage, PartnershipPage, AboutPage, FaqPage, TermsPage, PrivacyPage } = {
   CategoriesPage: React.lazy(() => import('./views/public/CategoriesPage').then(module => ({ default: module.CategoriesPage }))),
   CategoryDetailPage: React.lazy(() => import('./views/public/CategoriesPage').then(module => ({ default: module.CategoryDetailPage }))),
@@ -223,6 +224,10 @@ export default function App() {
         <React.Suspense fallback={<div className="min-h-screen bg-white text-[#304B47] flex items-center justify-center text-sm">Memuat Simulasi Test...</div>}>
         {currentView === 'public-home' && (
           <HomePage onNavigate={handleNavigate} onOpenAuth={handleOpenAuth} />
+        )}
+
+        {currentView === 'reset-password' && (
+          <ResetPasswordPage token={viewParam} onDone={() => { handleNavigate('public-home'); handleOpenAuth('login'); }} />
         )}
 
         {currentView === 'public-keunggulan' && (

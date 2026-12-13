@@ -153,8 +153,33 @@ export interface TopUpPlan {
   badge?: string;
 }
 
-export type PaymentMethod = 'qris' | 'va_bca' | 'va_mandiri' | 'va_bri' | 'gopay' | 'ovo';
-export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'expired';
+// bank_transfer and qris are the manual methods; the others belong to old demo orders.
+export type PaymentMethod = 'bank_transfer' | 'qris' | 'va_bca' | 'va_mandiri' | 'va_bri' | 'gopay' | 'ovo';
+// pending: waiting for transfer + receipt; awaiting_review: receipt uploaded, admin must check;
+// rejected: admin refused it; failed: old demo status.
+export type PaymentStatus = 'pending' | 'awaiting_review' | 'paid' | 'rejected' | 'failed' | 'expired';
+
+export interface PaymentAccount {
+  id: string;
+  type: 'bank' | 'qris';
+  label: string;
+  accountNumber: string | null;
+  accountHolder: string;
+  qrImageUrl: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+// Copy of the account shown to the member when the order was created.
+export interface PaymentDetails {
+  accountId: string;
+  type: 'bank' | 'qris';
+  label: string;
+  accountNumber: string | null;
+  accountHolder: string;
+  qrImageUrl: string | null;
+}
 
 export interface Order {
   id: string;
@@ -165,12 +190,20 @@ export interface Order {
   topUpPlanId: string;
   planName: string;
   rupiahAmount: number;
+  uniqueCode: number;
+  transferAmount: number;
   basePoints: number;
   bonusPoints: number;
   totalPoints: number;
   paymentMethod: PaymentMethod;
+  paymentDetails: PaymentDetails | null;
   status: PaymentStatus;
   isSimulation?: boolean;
+  hasProof: boolean;
+  proofUploadedAt?: string;
+  expiresAt?: string;
+  reviewedAt?: string;
+  reviewNote?: string | null;
   createdAt: string;
   paidAt?: string;
   ledgerCredited: boolean;

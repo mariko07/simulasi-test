@@ -6,7 +6,7 @@ import { getDb } from '../../db/client';
 import { articles, attempts, orders, packages, partnerLeads, pointCorrections, pointLedger, questions, supportTickets, topUpPlans, userPackages, users } from '../../db/schema';
 import { withLock } from '../../cache/lock';
 import { requireAuth, requirePermission, publicUser, type AuthEnv } from '../auth/middleware';
-import { listOrders, settleOrder } from '../payment/routes';
+import { listOrders } from '../payment/routes';
 import { hasPermission, permissionsFor } from '../auth/permissions';
 import { loadEnv } from '../../config/env';
 import { allowRateAttempt } from '../auth/rate-limit';
@@ -77,13 +77,6 @@ adminBusinessRoutes.put('/members/:id/status', requirePermission('members:write'
   if (!user || user.role !== 'member') return c.json({ error: { code: 'NOT_FOUND', message: 'Member not found' } }, 404);
   await getDb().update(users).set({ status: c.req.valid('json').status }).where(eq(users.id, id));
   return c.json({ data: publicUser({ ...user, status: c.req.valid('json').status }) });
-});
-adminBusinessRoutes.post('/orders/:id/simulate', requirePermission('orders:write'), validate(z.object({ status: z.enum(['paid', 'failed', 'expired']) })), async c => {
-  if (loadEnv().NODE_ENV !== 'development') return c.json({ error: { code: 'NOT_AVAILABLE', message: 'Simulation is development only' } }, 404);
-  const original = await getDb().query.orders.findFirst({ where: eq(orders.id, c.req.param('id')) });
-  if (!original?.isSimulation) return c.json({ error: { code: 'NOT_AVAILABLE', message: 'Order is not a simulation' } }, 403);
-  const row = await settleOrder(c.req.param('id'), c.req.valid('json').status);
-  return row ? c.json({ data: { status: row.status, ledgerCredited: row.ledgerCredited } }) : c.json({ error: { code: 'NOT_FOUND', message: 'Order not found' } }, 404);
 });
 adminBusinessRoutes.post('/corrections', requirePermission('orders:write'), validate(z.object({ userId: z.string(), pointsDelta: z.number().int().refine(value => value !== 0), reason: z.string().trim().min(5), reference: z.string().trim().min(3).max(255) })), async c => {
   const input = c.req.valid('json'), db = getDb(), adminId = c.get('authUser').id;

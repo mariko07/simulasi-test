@@ -1568,7 +1568,8 @@ export const INITIAL_LEDGERS: PointLedger[] = [
   }
 ];
 
-export const INITIAL_ORDERS: Order[] = [
+// Legacy demo orders from before manual payment; not used at runtime.
+export const INITIAL_ORDERS: Omit<Order, 'uniqueCode' | 'transferAmount' | 'paymentDetails' | 'hasProof'>[] = [
   {
     id: 'ord-101',
     orderNumber: 'ORD-20260301-8812',

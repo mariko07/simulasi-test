@@ -100,7 +100,29 @@ export const orders = mysqlTable('orders', {
   isSimulation: boolean('is_simulation').notNull().default(false),
   createdAt: date('created_at').notNull(), paidAt: date('paid_at'),
   ledgerCredited: boolean('ledger_credited').notNull().default(false),
+  // Manual transfer: the member pays rupiahAmount + uniqueCode so the admin can match the bank/QRIS mutation.
+  uniqueCode: int('unique_code').notNull().default(0),
+  // Copy of the bank account or QRIS shown to the member, kept even if the admin later edits the account.
+  paymentDetails: json('payment_details'),
+  proofImage: varchar('proof_image', { length: 64 }), proofUploadedAt: date('proof_uploaded_at'),
+  expiresAt: date('expires_at'), reviewedBy: id('reviewed_by'), reviewedAt: date('reviewed_at'), reviewNote: text('review_note'),
 }, table => [index('orders_user_created_idx').on(table.userId, table.createdAt), index('orders_status_idx').on(table.status)]);
+
+export const paymentAccounts = mysqlTable('payment_accounts', {
+  id: id().primaryKey(), type: mysqlEnum('type', ['bank', 'qris']).notNull(),
+  // Bank name (e.g. "BCA") or a QRIS merchant label.
+  label: varchar('label', { length: 128 }).notNull(),
+  accountNumber: varchar('account_number', { length: 64 }), accountHolder: varchar('account_holder', { length: 255 }).notNull(),
+  qrImageUrl: text('qr_image_url'), isActive: boolean('is_active').notNull().default(true),
+  sortOrder: int('sort_order').notNull().default(0), createdAt: date('created_at').notNull(),
+});
+
+export const passwordResetTokens = mysqlTable('password_reset_tokens', {
+  id: id().primaryKey(), userId: id('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  // SHA-256 of the token sent by email; the token itself is never stored.
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  expiresAt: date('expires_at').notNull(), usedAt: date('used_at'), createdAt: date('created_at').notNull(),
+}, table => [index('password_reset_tokens_user_idx').on(table.userId)]);
 
 export const pointLedger = mysqlTable('point_ledger', {
   id: id().primaryKey(), userId: id('user_id').notNull().references(() => users.id),

@@ -18,7 +18,7 @@ Pemeriksaan: `bun run test`, `bun run lint`, `bun run typecheck`, `bun run build
 - Frontend memakai `apiClient` dengan cookie sesi HTTP only. Data kategori, soal, paket, ujian, profil, dashboard, transaksi, artikel, lead, dan tiket dibaca dari API. `frontend/src/services/mockData.ts` dipakai oleh seeder saja, bukan runtime UI.
 - Backend dibagi menurut modul `auth`, `master`, `questions`, `packages`, `exam`, `payment`, dan `business`. Validasi masuk menggunakan Zod; permission diperiksa di server. MySQL menyimpan data utama, jawaban, snapshot soal, order, saldo, dan ledger. Redis menyimpan sesi, rate limit, cache katalog, draft import PDF, dan lock operasi kritis.
 - Tabel utama: `users`, `categories`, `subcategories`, `questions`, `packages`, `package_questions`, `user_packages`, `attempts`, `top_up_plans`, `orders`, `point_ledger`, `point_corrections`, `articles`, `partner_leads`, `support_tickets`.
-- Migration Drizzle berurutan di `backend/drizzle/0000` sampai `0007`. Jalankan melalui `bun run db:migrate`; jangan menjalankan `drizzle-kit push` pada database berisi data.
+- Migration Drizzle berurutan di `backend/drizzle/0000` sampai `0008`. Jalankan melalui `bun run db:migrate`; jangan menjalankan `drizzle-kit push` pada database berisi data.
 
 ## API utama
 
@@ -27,13 +27,16 @@ Semua path di bawah menggunakan prefiks `/api/v1`. Response sukses berbentuk `{ 
 | Kelompok | Endpoint |
 | --- | --- |
 | Kesehatan | `GET /health`, `GET /ready` |
-| Auth | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/guest`; `GET /auth/me` |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/guest`, `/auth/password/forgot`, `/auth/password/reset`; `GET /auth/me` |
 | Publik | `GET /categories`, `/packages`, `/articles`, `/top-up-plans`; `POST /leads` |
 | Admin master | `/admin/master/categories`, `/admin/master/subcategories/:id`, `/admin/questions`, `/admin/questions/import/preview`, `/admin/questions/import/confirm`, `/admin/packages` |
 | Ujian | `POST /exam/attempts`, `GET /exam/attempts`, `/exam/attempts/active`, `/exam/attempts/:id`, `PUT /exam/attempts/:id/answers/:questionId`, `/exam/attempts/:id/flags/:questionId`, `POST /exam/attempts/:id/submit`, `/exam/packages/:id/purchase` |
-| Transaksi | `GET /payment/plans`, `/payment/orders`; `POST /payment/orders`, `/payment/webhook` |
+| Transaksi | `GET /payment/plans`, `/payment/accounts`, `/payment/orders`, `/payment/orders/:id/proof`; `POST /payment/orders`, `/payment/orders/:id/proof` |
+| Admin pembayaran | `POST /admin/payment/orders/:id/approve`, `/admin/payment/orders/:id/reject`; CRUD `/admin/payment/accounts`; `POST /admin/uploads/payment-images` |
 | Dashboard dan bisnis | `GET /member/data`, `/member/leaderboard`, `/admin/business/data`; `PUT /member/profile`; `POST /member/tickets`; admin routes untuk member, order, koreksi poin, artikel, dan lead |
 
 Mutasi yang memakai cookie sesi wajib mengirim `Origin` yang sama dengan `FRONTEND_ORIGIN`; browser melakukannya otomatis. CORS hanya menerima origin tersebut. Endpoint admin menggunakan permission sesuai role, dan attempt hanya dapat diakses pemiliknya. Kunci jawaban serta pembahasan baru tersedia setelah attempt selesai. Timer dan skor dihitung di backend dari snapshot soal.
 
-Pembelian poin production dinonaktifkan sampai adapter `PaymentProvider` nyata didaftarkan. Simulator order hanya aktif saat `NODE_ENV=development`. Pemulihan password melalui email belum tersedia. Lihat [audit akhir](docs/final-audit.md) untuk hasil pengujian, batasan, dan syarat menuju production; audit tahap sebelumnya tetap tersedia di `docs/`.
+Panduan deploy ke VPS (Nginx, systemd, HTTPS, akun admin production, backup) ada di [docs/deploy.md](docs/deploy.md).
+
+Top up poin memakai pembayaran manual: super admin mengatur rekening bank dan gambar QRIS di menu Pengaturan; member membuat order, mentransfer nominal harga + kode unik 3 digit, lalu mengunggah bukti; admin (role `finance` atau `super_admin`) mencocokkan mutasi dan menyetujui atau menolak di menu Transaksi. Poin masuk saat disetujui. Order tanpa bukti kedaluwarsa setelah 24 jam. Bukti transfer bersifat privat (hanya pemilik dan admin). Lupa sandi mengirim tautan reset lewat SMTP (`SMTP_*` di env); tanpa SMTP di lokal, tautan dicetak ke console backend. Lihat [audit akhir](docs/final-audit.md) untuk hasil pengujian, batasan, dan syarat menuju production; audit tahap sebelumnya tetap tersedia di `docs/`.

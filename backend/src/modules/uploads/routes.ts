@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { loadEnv } from '../../config/env';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/middleware';
 import { allowRateAttempt } from '../auth/rate-limit';
@@ -21,40 +21,62 @@ export function detectImageType(bytes: Uint8Array): Extension | null {
   return null;
 }
 
-const questionImageDir = () => resolve(loadEnv().UPLOAD_DIR, 'questions');
+// questions and payment (QRIS codes) are public; proofs (transfer receipts) are served only through the payment routes.
+export type ImageFolder = 'questions' | 'payment' | 'proofs';
+export const imageDir = (folder: ImageFolder) => resolve(loadEnv().UPLOAD_DIR, folder);
+export const isStoredImageName = (name: string) => storedName.test(name);
 
-export const adminUploadRoutes = new Hono<AuthEnv>();
-adminUploadRoutes.use('*', requireAuth, requirePermission('questions:write'));
+const imageError = (c: Context, status: 400 | 413, code: string, message: string) => c.json({ error: { code, message } }, status);
 
-adminUploadRoutes.post('/images', async c => {
-  if (!await allowRateAttempt('image-upload', c.get('authUser').id, 60, 600)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many uploads' } }, 429);
-  if (Number(c.req.header('Content-Length') || 0) > MAX_IMAGE_BYTES + 64 * 1024) return c.json({ error: { code: 'FILE_TOO_LARGE', message: 'Image must be 2 MB or less' } }, 413);
+// Reads the multipart "file" field, checks its size and real type, and stores it under a random name.
+// Returns the stored file name, or an error response to send back as is.
+export async function receiveImage(c: Context, folder: ImageFolder): Promise<{ name: string } | Response> {
+  if (Number(c.req.header('Content-Length') || 0) > MAX_IMAGE_BYTES + 64 * 1024) return imageError(c, 413, 'FILE_TOO_LARGE', 'Image must be 2 MB or less');
   const file = (await c.req.formData()).get('file');
-  if (!(file instanceof File) || file.size === 0) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Image file is required' } }, 400);
-  if (file.size > MAX_IMAGE_BYTES) return c.json({ error: { code: 'FILE_TOO_LARGE', message: 'Image must be 2 MB or less' } }, 413);
+  if (!(file instanceof File) || file.size === 0) return imageError(c, 400, 'VALIDATION_ERROR', 'Image file is required');
+  if (file.size > MAX_IMAGE_BYTES) return imageError(c, 413, 'FILE_TOO_LARGE', 'Image must be 2 MB or less');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const extension = detectImageType(bytes);
-  if (!extension) return c.json({ error: { code: 'INVALID_IMAGE', message: 'Only PNG, JPG, GIF, or WEBP images are allowed' } }, 400);
+  if (!extension) return imageError(c, 400, 'INVALID_IMAGE', 'Only PNG, JPG, GIF, or WEBP images are allowed');
   const name = `${crypto.randomUUID()}.${extension}`;
-  const dir = questionImageDir();
+  const dir = imageDir(folder);
   await mkdir(dir, { recursive: true });
   await Bun.write(join(dir, name), bytes);
-  return c.json({ data: { url: `/uploads/questions/${name}` } }, 201);
-});
+  return { name };
+}
 
-// Public so the exam room can show images. Names are random UUIDs, so files cannot be listed or guessed.
-export const publicUploadRoutes = new Hono();
-
-publicUploadRoutes.get('/questions/:name', async c => {
-  const name = c.req.param('name');
-  if (!storedName.test(name)) return c.json({ error: { code: 'NOT_FOUND', message: 'Image not found' } }, 404);
-  const file = Bun.file(join(questionImageDir(), name));
-  if (!await file.exists()) return c.json({ error: { code: 'NOT_FOUND', message: 'Image not found' } }, 404);
+// Returns the stored image, or null when the name is malformed or the file is missing.
+export async function imageResponse(folder: ImageFolder, name: string, cacheControl: string) {
+  if (!storedName.test(name)) return null;
+  const file = Bun.file(join(imageDir(folder), name));
+  if (!await file.exists()) return null;
   return new Response(file, { headers: {
     'Content-Type': contentTypes[name.split('.').pop() as Extension],
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': cacheControl,
     'X-Content-Type-Options': 'nosniff',
-    // The frontend runs on another origin (port 3000), so allow it to embed the image.
+    // The frontend runs on another origin (port 3000) in development, so allow it to embed the image.
     'Cross-Origin-Resource-Policy': 'cross-origin',
   } });
+}
+
+export const adminUploadRoutes = new Hono<AuthEnv>();
+
+adminUploadRoutes.post('/images', requireAuth, requirePermission('questions:write'), async c => {
+  if (!await allowRateAttempt('image-upload', c.get('authUser').id, 60, 600)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many uploads' } }, 429);
+  const saved = await receiveImage(c, 'questions');
+  return saved instanceof Response ? saved : c.json({ data: { url: `/uploads/questions/${saved.name}` } }, 201);
 });
+
+adminUploadRoutes.post('/payment-images', requireAuth, requirePermission('settings:write'), async c => {
+  if (!await allowRateAttempt('image-upload', c.get('authUser').id, 60, 600)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many uploads' } }, 429);
+  const saved = await receiveImage(c, 'payment');
+  return saved instanceof Response ? saved : c.json({ data: { url: `/uploads/payment/${saved.name}` } }, 201);
+});
+
+// Public so the exam room and the top up page can show them. Names are random UUIDs, so files cannot be listed or guessed.
+export const publicUploadRoutes = new Hono();
+const notFound = { error: { code: 'NOT_FOUND', message: 'Image not found' } };
+
+for (const folder of ['questions', 'payment'] as const) {
+  publicUploadRoutes.get(`/${folder}/:name`, async c => (await imageResponse(folder, c.req.param('name'), 'public, max-age=31536000, immutable')) ?? c.json(notFound, 404));
+}

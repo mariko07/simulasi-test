@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { appStore } from '../../services/store';
 import { businessClient } from '../../services/businessClient';
 import { toast } from '../../services/toast';
+import { orderStatusClass, orderStatusLabel, paymentMethodLabel, rupiah } from '../../services/orderStatus';
 import { 
   Receipt, 
   Coins, 
@@ -72,18 +73,14 @@ export const MemberTransactions: React.FC<MemberViewProps> = ({ onNavigate }) =>
                     <td className="p-4 font-mono font-bold text-[#304B47]">{o.orderNumber}</td>
                     <td className="p-4 text-[#687D78]">{o.createdAt}</td>
                     <td className="p-4 font-medium text-[#304B47]">{o.planName}</td>
-                    <td className="p-4 uppercase text-[#687D78]">{o.paymentMethod}</td>
-                    <td className="p-4 font-bold text-[#304B47]">Rp{o.rupiahAmount.toLocaleString('id-ID')}</td>
+                    <td className="p-4 text-[#687D78]">{paymentMethodLabel(o)}</td>
+                    <td className="p-4 font-bold text-[#304B47]">{rupiah(o.transferAmount ?? o.rupiahAmount)}</td>
                     <td className="p-4 font-mono font-bold text-[#0F9E9A]">+{o.totalPoints} Poin</td>
                     <td className="p-4">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
-                        o.status === 'paid' ? 'bg-[#E5F5ED] text-[#0F9E9A]' :
-                        o.status === 'failed' ? 'bg-red-50 text-red-700' :
-                        o.status === 'expired' ? 'bg-gray-100 text-gray-700' :
-                        'bg-amber-50 text-amber-800'
-                      }`}>
-                        {o.status.toUpperCase()}
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${orderStatusClass[o.status] ?? 'bg-gray-100 text-gray-700'}`}>
+                        {orderStatusLabel[o.status] ?? o.status}
                       </span>
+                      {o.status === 'rejected' && o.reviewNote && <p className="mt-1 text-[10px] text-red-700">{o.reviewNote}</p>}
                     </td>
                   </tr>
                 ))

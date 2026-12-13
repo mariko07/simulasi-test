@@ -41,7 +41,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (tab === 'forgot') {
-      setStatusMessage('Pemulihan kata sandi melalui email belum dikonfigurasi. Hubungi tim bantuan.');
+      try {
+        await authClient.forgotPassword(email);
+        setStatusMessage('Jika email terdaftar, tautan atur ulang kata sandi sudah dikirim. Periksa kotak masuk atau folder spam; tautan berlaku 30 menit.');
+      } catch (error) {
+        setStatusMessage(error instanceof ApiError
+          ? (error.code === 'EMAIL_UNCONFIGURED' ? 'Pemulihan kata sandi melalui email belum tersedia. Hubungi tim bantuan.' : error.code === 'RATE_LIMITED' ? 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.' : error.message)
+          : 'Koneksi ke server gagal. Silakan coba lagi.');
+      }
       return;
     }
     try {

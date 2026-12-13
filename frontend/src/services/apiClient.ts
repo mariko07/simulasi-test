@@ -40,3 +40,8 @@ export function assetUrl(path?: string | null) {
   if (!path) return '';
   return path.startsWith('/uploads/') ? `${baseUrl}${path}` : path;
 }
+
+// Full URL of an API path, for <img src> of endpoints that need the session cookie (e.g. payment receipts).
+export function apiUrl(path: string) {
+  return `${baseUrl}${path}`;
+}

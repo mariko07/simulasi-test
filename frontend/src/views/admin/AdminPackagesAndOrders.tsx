@@ -5,6 +5,8 @@ import { questionClient } from '../../services/masterClient';
 import { businessClient } from '../../services/businessClient';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { toast } from '../../services/toast';
+import { apiUrl } from '../../services/apiClient';
+import { orderStatusClass, orderStatusLabel, paymentMethodLabel, rupiah } from '../../services/orderStatus';
 import { ExamPackage, Order, PointLedger, CategoryId, PaymentStatus } from '../../types';
 import { 
   Package, 
@@ -296,31 +298,34 @@ export const AdminOrders: React.FC<AdminViewsProps> = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [orderError, setOrderError] = useState('');
+  const [reviewing, setReviewing] = useState<Order | null>(null);
 
   const orders = state.orders;
+  const waitingCount = orders.filter(o => o.status === 'awaiting_review').length;
 
   const filteredOrders = orders.filter(o => {
     const matchSearch = o.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
                         o.userName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                        o.userEmail.toLowerCase().includes(searchTerm.toLowerCase());
+                        o.userEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                        String(o.transferAmount ?? '').includes(searchTerm.replace(/\D/g, '') || '\u0000');
     const matchStatus = statusFilter === 'all' || o.status === statusFilter;
     return matchSearch && matchStatus;
   });
-
-  const handleSimulateStatus = async (orderId: string, status: PaymentStatus) => {
-    try { await businessClient.adminSimulateOrder(orderId, status as 'paid' | 'failed' | 'expired'); toast.success(`Status order berhasil diubah menjadi ${({ paid: 'Lunas', failed: 'Gagal', expired: 'Kedaluwarsa' } as Record<string, string>)[status] ?? status}`); appStore.setBusinessData(await businessClient.adminData()); setOrderError(''); }
-    catch (error) { setOrderError(error instanceof Error ? error.message : 'Gagal memperbarui order'); toast.error(error, 'Gagal memperbarui order'); }
-  };
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-[#304B47]">Manajemen Transaksi Top Up</h1>
         <p className="text-xs text-[#687D78]">
-          Pantau order masuk, metode pembayaran, dan status transaksi.
+          Cocokkan nominal transfer (termasuk kode unik) dengan mutasi rekening/QRIS, lalu setujui atau tolak pembayaran.
         </p>
       </div>
       {orderError && <p role="alert" className="text-xs text-red-700">{orderError}</p>}
+      {waitingCount > 0 && (
+        <button type="button" onClick={() => setStatusFilter('awaiting_review')} className="w-full text-left p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800 flex items-center gap-2">
+          <Clock className="w-4 h-4" />{waitingCount} order menunggu verifikasi. Klik untuk menampilkan.
+        </button>
+      )}
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-white border border-[#E3ECE7] flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -330,21 +335,17 @@ export const AdminOrders: React.FC<AdminViewsProps> = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Cari order number, nama, email..."
+            placeholder="Cari order, nama, email, nominal..."
             className="w-full pl-10 pr-4 py-2 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] focus:outline-none focus:border-[#0F9E9A]"
           />
         </div>
-
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="px-3 py-2 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] bg-white focus:outline-none focus:border-[#0F9E9A]"
         >
           <option value="all">Semua Status</option>
-          <option value="paid">PAID (Lunas)</option>
-          <option value="pending">PENDING (Menunggu)</option>
-          <option value="failed">FAILED (Gagal)</option>
-          <option value="expired">EXPIRED (Kedaluwarsa)</option>
+          {(Object.keys(orderStatusLabel) as PaymentStatus[]).map(status => <option key={status} value={status}>{orderStatusLabel[status]}</option>)}
         </select>
       </div>
 
@@ -356,18 +357,21 @@ export const AdminOrders: React.FC<AdminViewsProps> = () => {
                 <th className="p-4">No. Order</th>
                 <th className="p-4">Nama Pembeli</th>
                 <th className="p-4">Paket & Metode</th>
-                <th className="p-4">Nominal Rp</th>
-                <th className="p-4">Poin Dikredit</th>
+                <th className="p-4">Nominal Transfer</th>
+                <th className="p-4">Poin</th>
                 <th className="p-4">Status</th>
-                <th className="p-4 text-right">Simulasi Webhook</th>
+                <th className="p-4 text-right">Verifikasi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3ECE7]">
+              {filteredOrders.length === 0 && (
+                <tr><td colSpan={7} className="p-8 text-center text-[#687D78]">Tidak ada order.</td></tr>
+              )}
               {filteredOrders.map((o) => (
                 <tr key={o.id} className="hover:bg-[#F8FAF9] transition-colors">
                   <td className="p-4 font-mono font-bold text-[#304B47]">
                     {o.orderNumber}
-                    <span className="block text-[10px] text-[#687D78]">{o.createdAt}</span>
+                    <span className="block text-[10px] text-[#687D78] font-sans font-normal">{new Date(o.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
                   </td>
                   <td className="p-4">
                     <p className="font-bold text-[#304B47]">{o.userName}</p>
@@ -375,42 +379,26 @@ export const AdminOrders: React.FC<AdminViewsProps> = () => {
                   </td>
                   <td className="p-4">
                     <p className="font-medium text-[#304B47]">{o.planName}</p>
-                    <p className="text-[10px] text-[#687D78] uppercase">{o.paymentMethod}</p>
-                  </td>
-                  <td className="p-4 font-bold text-[#304B47]">
-                    Rp{o.rupiahAmount.toLocaleString('id-ID')}
-                  </td>
-                  <td className="p-4 font-mono font-bold text-[#0F9E9A]">
-                    +{o.totalPoints} Poin
+                    <p className="text-[10px] text-[#687D78]">{paymentMethodLabel(o)}</p>
                   </td>
                   <td className="p-4">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      o.status === 'paid' ? 'bg-[#E5F5ED] text-[#0F9E9A]' :
-                      o.status === 'failed' ? 'bg-red-50 text-red-700' :
-                      o.status === 'expired' ? 'bg-gray-100 text-gray-700' :
-                      'bg-amber-50 text-amber-800'
-                    }`}>
-                      {o.status.toUpperCase()}
+                    <p className="font-bold text-[#304B47] font-mono">{rupiah(o.transferAmount ?? o.rupiahAmount)}</p>
+                    {o.uniqueCode > 0 && <p className="text-[10px] text-[#687D78]">kode unik {o.uniqueCode}</p>}
+                  </td>
+                  <td className="p-4 font-mono font-bold text-[#0F9E9A]">+{o.totalPoints}</td>
+                  <td className="p-4">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${orderStatusClass[o.status] ?? 'bg-gray-100 text-gray-700'}`}>
+                      {orderStatusLabel[o.status] ?? o.status}
                     </span>
                   </td>
-                  <td className="p-4 text-right space-x-1">
-                    {import.meta.env.DEV && o.isSimulation && o.status !== 'paid' && (
-                      <button
-                        onClick={() => handleSimulateStatus(o.id, 'paid')}
-                        className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] hover:bg-emerald-700"
-                        title="Simulasikan Webhook Paid"
-                      >
-                        Set Lunas
+                  <td className="p-4 text-right">
+                    {o.status !== 'paid' && !o.isSimulation ? (
+                      <button onClick={() => { setOrderError(''); setReviewing(o); }} className={`px-3 py-1.5 rounded-lg font-bold text-[11px] ${o.status === 'awaiting_review' ? 'bg-[#0F9E9A] text-white hover:bg-[#0C807D]' : 'border border-[#E3ECE7] text-[#304B47] hover:bg-[#F8FAF9]'}`}>
+                        {o.status === 'awaiting_review' ? 'Periksa' : 'Detail'}
                       </button>
-                    )}
-                    {import.meta.env.DEV && o.isSimulation && o.status === 'pending' && (
-                      <button
-                        onClick={() => handleSimulateStatus(o.id, 'failed')}
-                        className="px-2 py-1 rounded-lg bg-red-100 text-red-700 font-bold text-[10px] hover:bg-red-200"
-                      >
-                        Gagal
-                      </button>
-                    )}
+                    ) : o.hasProof ? (
+                      <button onClick={() => setReviewing(o)} className="px-3 py-1.5 rounded-lg border border-[#E3ECE7] text-[#304B47] font-bold text-[11px] hover:bg-[#F8FAF9]">Bukti</button>
+                    ) : <span className="text-[10px] text-[#687D78]">-</span>}
                   </td>
                 </tr>
               ))}
@@ -418,6 +406,91 @@ export const AdminOrders: React.FC<AdminViewsProps> = () => {
           </table>
         </div>
       </div>
+
+      {reviewing && <OrderReviewModal order={reviewing} onClose={() => setReviewing(null)} onError={setOrderError} />}
+    </div>
+  );
+};
+
+const OrderReviewModal: React.FC<{ order: Order; onClose: () => void; onError: (message: string) => void }> = ({ order, onClose, onError }) => {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const canReview = order.status !== 'paid' && !order.isSimulation;
+  const details = order.paymentDetails;
+
+  const act = async (action: 'approve' | 'reject') => {
+    if (busy) return;
+    if (action === 'reject' && note.trim().length < 3) { toast.error(null, 'Tulis alasan penolakan (minimal 3 karakter)'); return; }
+    setBusy(true);
+    try {
+      if (action === 'approve') await businessClient.approveOrder(order.id, note.trim() || undefined);
+      else await businessClient.rejectOrder(order.id, note.trim());
+      toast.success(action === 'approve' ? `Order ${order.orderNumber} disetujui, ${order.totalPoints} poin masuk ke ${order.userName}` : `Order ${order.orderNumber} ditolak`);
+      appStore.setBusinessData(await businessClient.adminData());
+      onError(''); onClose();
+    } catch (error) { onError(error instanceof Error ? error.message : 'Gagal memperbarui order'); toast.error(error, 'Gagal memperbarui order'); }
+    finally { setBusy(false); setConfirmApprove(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-[#304B47]/40 backdrop-blur-xs" onClick={onClose} />
+      <div role="dialog" aria-modal="true" className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-[#E3ECE7] p-6 max-h-[90vh] overflow-y-auto z-10 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E3ECE7]">
+          <div>
+            <h3 className="text-lg font-extrabold text-[#304B47]">Verifikasi Pembayaran</h3>
+            <p className="text-xs text-[#687D78] font-mono">{order.orderNumber}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="p-2 rounded-xl hover:bg-[#F8FAF9]"><X className="w-4 h-4" /></button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-2 text-xs">
+            <div className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#E3ECE7] space-y-1.5">
+              <p className="text-[#687D78]">Nominal yang harus masuk</p>
+              <p className="text-2xl font-black text-[#0F9E9A] font-mono">{rupiah(order.transferAmount ?? order.rupiahAmount)}</p>
+              <p className="text-[#687D78]">Harga {rupiah(order.rupiahAmount)} + kode unik {order.uniqueCode}</p>
+            </div>
+            <p><span className="text-[#687D78]">Pembeli:</span> <strong className="text-[#304B47]">{order.userName}</strong> ({order.userEmail})</p>
+            <p><span className="text-[#687D78]">Paket:</span> <strong className="text-[#304B47]">{order.planName}</strong></p>
+            <p><span className="text-[#687D78]">Tujuan:</span> <strong className="text-[#304B47]">{details ? (details.type === 'bank' ? `${details.label} ${details.accountNumber} a.n. ${details.accountHolder}` : `QRIS ${details.label} a.n. ${details.accountHolder}`) : paymentMethodLabel(order)}</strong></p>
+            <p><span className="text-[#687D78]">Status:</span> <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${orderStatusClass[order.status] ?? ''}`}>{orderStatusLabel[order.status] ?? order.status}</span></p>
+            {order.proofUploadedAt && <p><span className="text-[#687D78]">Bukti dikirim:</span> {new Date(order.proofUploadedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+            {order.reviewNote && <p><span className="text-[#687D78]">Catatan:</span> {order.reviewNote}</p>}
+          </div>
+          <div className="rounded-2xl border border-[#E3ECE7] bg-[#F8FAF9] flex items-center justify-center min-h-48 p-2">
+            {order.hasProof ? (
+              <a href={apiUrl(businessClient.proofPath(order.id))} target="_blank" rel="noreferrer" title="Buka ukuran penuh">
+                <img src={apiUrl(businessClient.proofPath(order.id))} alt="Bukti transfer" className="max-h-80 rounded-xl" />
+              </a>
+            ) : <p className="text-xs text-[#687D78] p-4 text-center">Member belum mengunggah bukti transfer.</p>}
+          </div>
+        </div>
+
+        {canReview && (
+          <div className="space-y-3 pt-3 border-t border-[#E3ECE7]">
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>Setujui hanya setelah dana {rupiah(order.transferAmount ?? order.rupiahAmount)} benar-benar terlihat di mutasi rekening/QRIS. Poin langsung masuk dan tidak bisa dibatalkan selain lewat koreksi poin.</span>
+            </div>
+            <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={500} placeholder="Catatan (wajib bila menolak, mis. dana tidak ditemukan di mutasi)" className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] text-xs" />
+            <div className="flex flex-col sm:flex-row justify-end gap-2">
+              <button type="button" disabled={busy} onClick={() => act('reject')} className="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 font-bold text-xs hover:bg-red-100 disabled:opacity-50">Tolak Pembayaran</button>
+              <button type="button" disabled={busy} onClick={() => setConfirmApprove(true)} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"><CheckCircle2 className="w-4 h-4" />Setujui & Tambah {order.totalPoints} Poin</button>
+            </div>
+          </div>
+        )}
+      </div>
+      <ConfirmModal
+        isOpen={confirmApprove}
+        title="Setujui pembayaran?"
+        description={`Dana ${rupiah(order.transferAmount ?? order.rupiahAmount)} sudah masuk? ${order.totalPoints} poin akan ditambahkan ke akun ${order.userName}.`}
+        confirmText="Ya, Setujui"
+        isLoading={busy}
+        onConfirm={() => act('approve')}
+        onClose={() => setConfirmApprove(false)}
+      />
     </div>
   );
 };

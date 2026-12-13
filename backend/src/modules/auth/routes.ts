@@ -1,11 +1,13 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../../db/client';
-import { attempts, pointLedger, users } from '../../db/schema';
-import { allowAuthAttempt } from './rate-limit';
-import { createSession, readSession, revokeSession } from './session';
+import { attempts, passwordResetTokens, pointLedger, users } from '../../db/schema';
+import { allowAuthAttempt, allowRateAttempt, clientIp } from './rate-limit';
+import { mailConfigured, sendPasswordResetEmail } from './mailer';
+import { createSession, readSession, revokeAllSessions, revokeSession } from './session';
 import { publicUser } from './middleware';
 import { loadEnv } from '../../config/env';
 
@@ -68,10 +70,61 @@ authRoutes.post('/guest', async c => {
     const existing = await getDb().query.users.findFirst({ where: eq(users.id, existingId) });
     if (existing?.status === 'active') return c.json({ data: { user: publicUser(existing) } });
   }
-  if (!await allowAuthAttempt('guest', c.req.header('x-forwarded-for') || 'local')) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+  if (!await allowAuthAttempt('guest', clientIp(c))) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
   const id = crypto.randomUUID();
   const user = { id, name: 'Peserta Tamu', email: `guest-${id}@local.invalid`, passwordHash: await Bun.password.hash(crypto.randomUUID(), { algorithm: 'argon2id' as const }), role: 'member' as const, status: 'active' as const, phone: null, avatar: null, points: 0, createdAt: new Date() };
   await getDb().insert(users).values(user);
   await createSession(c, id);
   return c.json({ data: { user: publicUser(user) } }, 201);
+});
+
+// --- Password reset by email ---
+
+const RESET_TTL_MINUTES = 30;
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+const resetToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+// Always answers the same way whether or not the email exists, so it cannot be used to discover accounts.
+authRoutes.post('/password/forgot', validate(z.object({ email })), async c => {
+  const { email: address } = c.req.valid('json');
+  if (!mailConfigured() && loadEnv().NODE_ENV === 'production') return c.json({ error: { code: 'EMAIL_UNCONFIGURED', message: 'Password reset by email is not available yet' } }, 503);
+  if (!await allowRateAttempt('password-forgot', address, 3, 100) || !await allowRateAttempt('password-forgot-ip', clientIp(c), 10, 100)) {
+    return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+  }
+  const db = getDb();
+  const user = await db.query.users.findFirst({ where: eq(users.email, address) });
+  if (user && user.status === 'active' && !user.email.endsWith('@local.invalid')) {
+    const token = randomBytes(32).toString('base64url'), now = new Date();
+    await db.transaction(async tx => {
+      // Only the newest link works.
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
+      await tx.insert(passwordResetTokens).values({ id: crypto.randomUUID(), userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + RESET_TTL_MINUTES * 60_000), createdAt: now });
+    });
+    const link = `${loadEnv().FRONTEND_ORIGIN}/#reset-password/${token}`;
+    // Not awaited: waiting for the mail server would make known emails answer slower than unknown ones.
+    sendPasswordResetEmail(user.email, user.name, link, RESET_TTL_MINUTES).catch(error => console.error('Password reset email failed:', error));
+  }
+  return c.json({ data: { sent: true } });
+});
+
+authRoutes.post('/password/reset', validate(z.object({ token: resetToken, password })), async c => {
+  const input = c.req.valid('json');
+  if (!await allowRateAttempt('password-reset-ip', clientIp(c), 10, 200)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+  const db = getDb();
+  const row = await db.query.passwordResetTokens.findFirst({ where: eq(passwordResetTokens.tokenHash, hashToken(input.token)) });
+  if (!row || row.usedAt || row.expiresAt < new Date()) return c.json({ error: { code: 'INVALID_TOKEN', message: 'The reset link is invalid or has expired' } }, 400);
+  const user = await db.query.users.findFirst({ where: eq(users.id, row.userId) });
+  if (!user || user.status !== 'active') return c.json({ error: { code: 'INVALID_TOKEN', message: 'The reset link is invalid or has expired' } }, 400);
+  const passwordHash = await Bun.password.hash(input.password, { algorithm: 'argon2id' });
+  const used = await db.transaction(async tx => {
+    // Marking the token used in the same statement that checks it stops two parallel requests from both succeeding.
+    const [result] = await tx.update(passwordResetTokens).set({ usedAt: new Date() }).where(and(eq(passwordResetTokens.id, row.id), isNull(passwordResetTokens.usedAt)));
+    if (!result.affectedRows) return false;
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    return true;
+  });
+  if (!used) return c.json({ error: { code: 'INVALID_TOKEN', message: 'The reset link is invalid or has expired' } }, 400);
+  // Sign out every device that used the old password.
+  await revokeAllSessions(user.id);
+  return c.json({ data: { reset: true } });
 });

@@ -1,5 +1,22 @@
 import { createHash } from 'node:crypto';
+import type { Context } from 'hono';
+import { getConnInfo } from 'hono/bun';
 import { getRedis } from '../../cache/client';
+import { loadEnv } from '../../config/env';
+
+// Behind a trusted proxy, X-Real-IP is written by the proxy itself, so clients cannot spoof it.
+// X-Forwarded-For is never read: a client can put any value there.
+export function clientIp(c: Context) {
+  if (loadEnv().TRUST_PROXY) {
+    const realIp = c.req.header('x-real-ip')?.trim();
+    if (realIp) return realIp;
+  }
+  try {
+    return getConnInfo(c).remote.address || 'unknown';
+  } catch {
+    return 'unknown'; // No Bun server attached, e.g. app.request() in tests.
+  }
+}
 
 export async function allowAuthAttempt(action: 'login' | 'register' | 'guest', email: string) {
   return allowRateAttempt(action, email, action === 'login' ? 10 : 5, 100);
