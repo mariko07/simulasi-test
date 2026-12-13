@@ -64,6 +64,13 @@
       "when": 1797144656824,
       "tag": "0008_fast_omega_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797156349937,
+      "tag": "0009_flowery_jack_flag",
+      "breakpoints": true
     }
   ]
 }

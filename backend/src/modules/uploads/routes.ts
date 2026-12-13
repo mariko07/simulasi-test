@@ -21,8 +21,8 @@ export function detectImageType(bytes: Uint8Array): Extension | null {
   return null;
 }
 
-// questions and payment (QRIS codes) are public; proofs (transfer receipts) are served only through the payment routes.
-export type ImageFolder = 'questions' | 'payment' | 'proofs';
+// questions, payment (QRIS codes), and branding (site logo) are public; proofs (transfer receipts) are served only through the payment routes.
+export type ImageFolder = 'questions' | 'payment' | 'branding' | 'proofs';
 export const imageDir = (folder: ImageFolder) => resolve(loadEnv().UPLOAD_DIR, folder);
 export const isStoredImageName = (name: string) => storedName.test(name);
 
@@ -73,10 +73,16 @@ adminUploadRoutes.post('/payment-images', requireAuth, requirePermission('settin
   return saved instanceof Response ? saved : c.json({ data: { url: `/uploads/payment/${saved.name}` } }, 201);
 });
 
+adminUploadRoutes.post('/branding-images', requireAuth, requirePermission('settings:write'), async c => {
+  if (!await allowRateAttempt('image-upload', c.get('authUser').id, 60, 600)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many uploads' } }, 429);
+  const saved = await receiveImage(c, 'branding');
+  return saved instanceof Response ? saved : c.json({ data: { url: `/uploads/branding/${saved.name}` } }, 201);
+});
+
 // Public so the exam room and the top up page can show them. Names are random UUIDs, so files cannot be listed or guessed.
 export const publicUploadRoutes = new Hono();
 const notFound = { error: { code: 'NOT_FOUND', message: 'Image not found' } };
 
-for (const folder of ['questions', 'payment'] as const) {
+for (const folder of ['questions', 'payment', 'branding'] as const) {
   publicUploadRoutes.get(`/${folder}/:name`, async c => (await imageResponse(folder, c.req.param('name'), 'public, max-age=31536000, immutable')) ?? c.json(notFound, 404));
 }

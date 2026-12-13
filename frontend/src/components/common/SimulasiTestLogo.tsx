@@ -1,15 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { assetUrl } from '../../services/apiClient';
+import { appStore } from '../../services/store';
+import type { Branding } from '../../types';
 
 interface LogoProps {
   className?: string;
   variant?: 'light' | 'dark' | 'auto'; // 'light' for dark/teal backgrounds, 'dark' for white backgrounds
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showText?: boolean;
+  branding?: Branding; // Overrides the saved branding, for previews in the admin settings
 }
 
 /**
  * Official SimulasiTest Logo Component
- * Matches the user's uploaded brand logo:
+ * Shows the logo uploaded in the admin settings, or the built-in mark below when there is none:
  * - Teal rounded icon with test paper, 3 bullet checklist items, and an emerald circular check badge at bottom right
  * - Clean bold wordmark "Simulasi" (in deep slate/white) and "Test" (in primary turquoise)
  */
@@ -18,7 +22,12 @@ export const SimulasiTestLogo: React.FC<LogoProps> = ({
   variant = 'auto',
   size = 'md',
   showText = true,
+  branding = appStore.getState().branding,
 }) => {
+  const [failedUrl, setFailedUrl] = useState('');
+  const customLogo = branding.logoUrl && branding.logoUrl !== failedUrl ? branding.logoUrl : null;
+  const wordmark = showText && (!customLogo || branding.showText);
+
   // Dimensions based on size
   const iconSizes = {
     sm: { width: 28, height: 28, textClass: 'text-base' },
@@ -47,7 +56,13 @@ export const SimulasiTestLogo: React.FC<LogoProps> = ({
   return (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       {/* Logo Icon Mark */}
-      <svg
+      {customLogo ? <img
+        src={assetUrl(customLogo)}
+        alt={wordmark ? '' : 'SimulasiTest'}
+        style={{ height: currentSize.height }}
+        className="w-auto max-w-[180px] object-contain shrink-0"
+        onError={() => setFailedUrl(customLogo)}
+      /> : <svg
         width={currentSize.width}
         height={currentSize.height}
         viewBox="0 0 100 100"
@@ -146,10 +161,10 @@ export const SimulasiTestLogo: React.FC<LogoProps> = ({
             strokeLinejoin="round"
           />
         </g>
-      </svg>
+      </svg>}
 
       {/* Brand Typography Wordmark "SimulasiTest" */}
-      {showText && (
+      {wordmark && (
         <span className={`font-black tracking-tight leading-none ${currentSize.textClass}`}>
           <span className={`${simulasiColor} transition-colors`}>Simulasi</span>
           <span className={`${testColor} transition-colors`}>Test</span>

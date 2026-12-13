@@ -14,7 +14,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
   const [isScrolled, setIsScrolled] = useState(false);
   const state = appStore.getState();
   const currentUser = state.currentUser;
-  const isMemberLoggedIn = currentUser.id !== 'anonymous' && currentUser.role === 'member';
+  const isLoggedIn = currentUser.id !== 'anonymous';
+  const isAdmin = isLoggedIn && currentUser.role !== 'member';
 
   useEffect(() => {
     const handleScroll = () => {
@@ -89,14 +90,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
 
         {/* Zone 3: Actions */}
         <div className="flex items-center gap-2 shrink-0">
-          {isMemberLoggedIn ? (
+          {isLoggedIn ? (
             <div className="flex items-center gap-2">
               <button
-                onClick={() => onNavigate('member-dashboard')}
+                onClick={() => onNavigate(isAdmin ? 'admin-dashboard' : 'member-dashboard')}
                 className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-[#0F9E9A] bg-white hover:bg-[#F8FAF9] rounded-lg transition-all duration-200 shadow-xs hover:shadow-md whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
               >
                 <User className="w-3.5 h-3.5" />
-                <span>Login</span>
+                <span>{isAdmin ? 'Panel Admin' : 'Login'}</span>
               </button>
             </div>
           ) : (
@@ -130,7 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="lg:hidden bg-gradient-to-b from-[#0F9E9A] to-[#0A6E6A] border-b border-white/15 px-4 py-4 space-y-2 shadow-2xl text-white animate-fadeIn">
-          {!isMemberLoggedIn && (
+          {!isLoggedIn && (
             <div className="hidden max-[359px]:flex gap-2 pb-3 border-b border-white/15">
               <button onClick={() => { onOpenAuth('login'); setMobileMenuOpen(false); }} className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold border border-white/30">Masuk</button>
               <button onClick={() => { onOpenAuth('register'); setMobileMenuOpen(false); }} className="flex-1 px-3 py-2 rounded-lg text-sm font-bold bg-white text-[#0F9E9A]">Coba Gratis</button>

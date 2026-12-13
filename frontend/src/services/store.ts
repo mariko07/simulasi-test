@@ -1,4 +1,4 @@
-import type { UserProfile, Category, ExamPackage, Question, UserPackage, ExamAttempt, Order, PointLedger, Article, LeadPartner, SupportTicket, PointCorrectionRequest, TopUpPlan } from '../types';
+import type { UserProfile, Category, ExamPackage, Question, UserPackage, ExamAttempt, Order, PointLedger, Article, LeadPartner, SupportTicket, PointCorrectionRequest, TopUpPlan, Branding } from '../types';
 
 export interface AppState {
   currentUser: UserProfile;
@@ -17,6 +17,7 @@ export interface AppState {
   topUpPlans: TopUpPlan[];
   verifiedQuestionCount?: number;
   signupBonusPoints?: number;
+  branding: Branding;
   lastSavedAt: string;
 }
 
@@ -26,6 +27,7 @@ class Store {
   private state: AppState = {
     currentUser: anonymous, users: [], categories: [], packages: [], questions: [], userPackages: [], attempts: [],
     orders: [], ledgers: [], articles: [], leads: [], tickets: [], pointCorrections: [], topUpPlans: [], verifiedQuestionCount: 0,
+    branding: { logoUrl: null, showText: true },
     lastSavedAt: new Date().toISOString(),
   };
   private listeners = new Set<() => void>();

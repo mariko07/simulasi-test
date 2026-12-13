@@ -284,3 +284,8 @@ export interface PointCorrectionRequest {
   approvedBy?: string;
   approvedAt?: string;
 }
+
+export interface Branding {
+  logoUrl: string | null; // Uploaded path (/uploads/branding/...); null uses the built-in logo
+  showText: boolean; // Show the "SimulasiTest" wordmark next to the uploaded logo
+}

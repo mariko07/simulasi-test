@@ -164,3 +164,8 @@ export const supportTickets = mysqlTable('support_tickets', {
   message: text('message').notNull(), priority: varchar('priority', { length: 32 }).notNull(),
   status: varchar('status', { length: 32 }).notNull().default('open'), createdAt: date('created_at').notNull(),
 }, table => [index('support_tickets_status_created_idx').on(table.status, table.createdAt)]);
+
+// Application-wide settings editable by admins, one JSON value per key (e.g. "branding").
+export const appSettings = mysqlTable('app_settings', {
+  key: varchar('key', { length: 64 }).primaryKey(), value: json('value').notNull(), updatedAt: date('updated_at').notNull(),
+});

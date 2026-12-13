@@ -13,6 +13,7 @@ import { publicPackageRoutes, adminPackageRoutes } from './modules/packages/rout
 import { examRoutes } from './modules/exam/routes';
 import { adminPaymentRoutes, paymentRoutes } from './modules/payment/routes';
 import { publicBusinessRoutes, memberBusinessRoutes, adminBusinessRoutes } from './modules/business/routes';
+import { adminSettingsRoutes, publicSettingsRoutes } from './modules/settings/routes';
 import { adminUploadRoutes, publicUploadRoutes } from './modules/uploads/routes';
 
 export function createApp(origin = loadEnv().FRONTEND_ORIGIN) {
@@ -40,6 +41,8 @@ export function createApp(origin = loadEnv().FRONTEND_ORIGIN) {
   app.route('/api/v1/admin/master', adminMasterRoutes);
   app.route('/api/v1/admin/questions/import', importRoutes);
   app.route('/api/v1/admin/questions', questionRoutes);
+  app.route('/api/v1', publicSettingsRoutes);
+  app.route('/api/v1/admin/settings', adminSettingsRoutes);
   app.route('/api/v1/admin/uploads', adminUploadRoutes);
   app.route('/api/v1/uploads', publicUploadRoutes);
   app.notFound(c => c.json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }, 404));

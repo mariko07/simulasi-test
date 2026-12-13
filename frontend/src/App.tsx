@@ -4,12 +4,12 @@ import { authClient } from './services/authClient';
 import { masterClient, questionClient } from './services/masterClient';
 import { packageClient } from './services/examClient';
 import { businessClient } from './services/businessClient';
+import { assetUrl } from './services/apiClient';
 
 // Common Components
 import { Navbar } from './components/public/Navbar';
 import { Footer } from './components/public/Footer';
 import { AuthModal } from './components/public/AuthModal';
-import { RoleSwitcherBar } from './components/common/RoleSwitcherBar';
 
 // Public Views
 const HomePage = React.lazy(() => import('./views/public/HomePage').then(module => ({ default: module.HomePage })));
@@ -77,12 +77,24 @@ export default function App() {
     });
   }, []);
 
+  // An icon-style logo is also used as the browser tab icon.
+  const { logoUrl, showText } = appStore.getState().branding;
+  useEffect(() => {
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!icon || !logoUrl || !showText) return;
+    const { href, type } = icon;
+    icon.removeAttribute('type'); icon.href = assetUrl(logoUrl);
+    return () => { icon.type = type; icon.href = href; };
+  }, [logoUrl, showText]);
+
   useEffect(() => {
     appStore.setBusinessData({ users: [], orders: [], ledgers: [], userPackages: [], attempts: [], articles: [], leads: [], tickets: [], pointCorrections: [] });
     appStore.setAnonymousUser(); appStore.setCategories([]); appStore.setPackages([]); appStore.setQuestions([]);
     const publicData = Promise.all([masterClient.publicCategories(), packageClient.list(), businessClient.publicArticles(), businessClient.publicPlans()]).then(([categories, packages, articles, topUpPlans]) => {
       appStore.setCategories(categories); appStore.setPackages(packages); appStore.setBusinessData({ articles, topUpPlans });
     }).catch(error => setLoadError(error instanceof Error ? error.message : 'Gagal memuat data aplikasi'));
+    // The built-in logo stays in place when the branding request fails.
+    const brandingData = businessClient.branding().then(branding => appStore.setBusinessData({ branding }));
     const sessionData = authClient.session().then(async ({ data }) => {
       if (!data.user) {
         if (window.location.hash.startsWith('#admin-') || window.location.hash.startsWith('#member-')) {
@@ -98,7 +110,7 @@ export default function App() {
         appStore.setBusinessData(adminData); appStore.setQuestions(questionRows);
       }
     }).catch(error => setLoadError(error instanceof Error ? error.message : 'Gagal memuat sesi'));
-    Promise.allSettled([publicData, sessionData]).then(() => setDataReady(true));
+    Promise.allSettled([publicData, brandingData, sessionData]).then(() => setDataReady(true));
   }, []);
 
   const initialRoute = window.location.hash.slice(1).split('/').map(decodeURIComponent);
@@ -150,7 +162,7 @@ export default function App() {
   if (!dataReady) return <div className="min-h-screen bg-white text-[#304B47] flex items-center justify-center text-sm">Memuat Simulasi Test...</div>;
   if (loadError) return <div className="min-h-screen bg-white text-[#304B47] flex flex-col items-center justify-center gap-3 text-sm"><p role="alert">{loadError}</p><button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-[#0F9E9A] text-white">Coba Lagi</button></div>;
 
-  // --- 1. EXAM ROOM VIEW (No Navbar, No Footer, No Role Switcher) ---
+  // --- 1. EXAM ROOM VIEW (No Navbar, No Footer) ---
   if (currentView.startsWith('ujian-')) {
     const pkgId = currentView.replace('ujian-', '');
     return (
@@ -166,48 +178,42 @@ export default function App() {
   // --- 2. ADMIN AREA VIEWS ---
   if (currentView.startsWith('admin-')) {
     return (
-      <>
-        <AdminLayout currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth}>
-          <React.Suspense fallback={<div className="text-sm text-[#304B47]">Memuat Simulasi Test...</div>}>
-          {currentView === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
-          {currentView === 'admin-members' && <AdminMembers onNavigate={handleNavigate} />}
-          {currentView === 'admin-questions' && <AdminQuestionBank onNavigate={handleNavigate} />}
-          {currentView === 'admin-import-questions' && <AdminImportQuestions onNavigate={handleNavigate} />}
-          {currentView === 'admin-packages' && <AdminPackages onNavigate={handleNavigate} />}
-          {currentView === 'admin-orders' && <AdminOrders onNavigate={handleNavigate} />}
-          {currentView === 'admin-ledger' && <AdminPointLedger onNavigate={handleNavigate} />}
-          {currentView === 'admin-articles' && <AdminCMSArticles onNavigate={handleNavigate} />}
-          {currentView === 'admin-leads' && <AdminLeads onNavigate={handleNavigate} />}
-          {currentView === 'admin-tickets' && <AdminTickets onNavigate={handleNavigate} />}
-          {currentView === 'admin-roles' && <AdminRolesMatrix onNavigate={handleNavigate} />}
-          {currentView === 'admin-settings' && <AdminSettings onNavigate={handleNavigate} />}
-          </React.Suspense>
-        </AdminLayout>
-        <RoleSwitcherBar currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth} />
-      </>
+      <AdminLayout currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth}>
+        <React.Suspense fallback={<div className="text-sm text-[#304B47]">Memuat Simulasi Test...</div>}>
+        {currentView === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
+        {currentView === 'admin-members' && <AdminMembers onNavigate={handleNavigate} />}
+        {currentView === 'admin-questions' && <AdminQuestionBank onNavigate={handleNavigate} />}
+        {currentView === 'admin-import-questions' && <AdminImportQuestions onNavigate={handleNavigate} />}
+        {currentView === 'admin-packages' && <AdminPackages onNavigate={handleNavigate} />}
+        {currentView === 'admin-orders' && <AdminOrders onNavigate={handleNavigate} />}
+        {currentView === 'admin-ledger' && <AdminPointLedger onNavigate={handleNavigate} />}
+        {currentView === 'admin-articles' && <AdminCMSArticles onNavigate={handleNavigate} />}
+        {currentView === 'admin-leads' && <AdminLeads onNavigate={handleNavigate} />}
+        {currentView === 'admin-tickets' && <AdminTickets onNavigate={handleNavigate} />}
+        {currentView === 'admin-roles' && <AdminRolesMatrix onNavigate={handleNavigate} />}
+        {currentView === 'admin-settings' && <AdminSettings onNavigate={handleNavigate} />}
+        </React.Suspense>
+      </AdminLayout>
     );
   }
 
   // --- 3. MEMBER AREA VIEWS ---
   if (currentView.startsWith('member-')) {
     return (
-      <>
-        <MemberLayout currentView={currentView} onNavigate={handleNavigate}>
-          <React.Suspense fallback={<div className="text-sm text-[#304B47]">Memuat Simulasi Test...</div>}>
-          {currentView === 'member-dashboard' && <MemberDashboard onNavigate={handleNavigate} />}
-          {currentView === 'member-catalog' && <MemberCatalog onNavigate={handleNavigate} />}
-          {currentView === 'member-my-packages' && <MemberMyPackages onNavigate={handleNavigate} />}
-          {currentView === 'member-topup' && <MemberTopUp onNavigate={handleNavigate} />}
-          {currentView === 'member-transactions' && <MemberTransactions onNavigate={handleNavigate} />}
-          {currentView === 'member-simulations' && <MemberSimulations onNavigate={handleNavigate} />}
-          {currentView === 'member-progress' && <MemberProgress onNavigate={handleNavigate} />}
-          {currentView === 'member-leaderboard' && <MemberLeaderboard onNavigate={handleNavigate} />}
-          {currentView === 'member-profile' && <MemberProfile onNavigate={handleNavigate} />}
-          {currentView === 'member-help' && <MemberHelp onNavigate={handleNavigate} />}
-          </React.Suspense>
-        </MemberLayout>
-        <RoleSwitcherBar currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth} />
-      </>
+      <MemberLayout currentView={currentView} onNavigate={handleNavigate}>
+        <React.Suspense fallback={<div className="text-sm text-[#304B47]">Memuat Simulasi Test...</div>}>
+        {currentView === 'member-dashboard' && <MemberDashboard onNavigate={handleNavigate} />}
+        {currentView === 'member-catalog' && <MemberCatalog onNavigate={handleNavigate} />}
+        {currentView === 'member-my-packages' && <MemberMyPackages onNavigate={handleNavigate} />}
+        {currentView === 'member-topup' && <MemberTopUp onNavigate={handleNavigate} />}
+        {currentView === 'member-transactions' && <MemberTransactions onNavigate={handleNavigate} />}
+        {currentView === 'member-simulations' && <MemberSimulations onNavigate={handleNavigate} />}
+        {currentView === 'member-progress' && <MemberProgress onNavigate={handleNavigate} />}
+        {currentView === 'member-leaderboard' && <MemberLeaderboard onNavigate={handleNavigate} />}
+        {currentView === 'member-profile' && <MemberProfile onNavigate={handleNavigate} />}
+        {currentView === 'member-help' && <MemberHelp onNavigate={handleNavigate} />}
+        </React.Suspense>
+      </MemberLayout>
     );
   }
 
@@ -295,9 +301,6 @@ export default function App() {
       </main>
 
       <Footer onNavigate={handleNavigate} onOpenAuth={handleOpenAuth} />
-
-      {/* Floating Demo Role Switcher */}
-      <RoleSwitcherBar currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth} />
 
       {/* Auth Modal (Login / Register / Forgot Password) */}
       <AuthModal
