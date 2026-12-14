@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { appStore } from '../../services/store';
 import { businessClient, type PaymentAccountInput } from '../../services/businessClient';
 import { assetUrl } from '../../services/apiClient';
-import { SimulasiTestLogo } from '../../components/common/SimulasiTestLogo';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { toast } from '../../services/toast';
-import { Article, LeadPartner, SupportTicket, type Branding, type PaymentAccount } from '../../types';
+import { Article, LeadPartner, SupportTicket, type PaymentAccount } from '../../types';
 import { 
   FileText, 
   MessageSquare, 
@@ -407,7 +406,7 @@ export const AdminSettings: React.FC<AdminViewsProps> = () => {
         <p className="text-xs text-[#687D78]">Ringkasan konfigurasi dan penyegaran data administrasi.</p>
       </div>
 
-      {appStore.getState().currentUser.role === 'super_admin' && <><BrandingManager /><PaymentAccountsManager /></>}
+      {appStore.getState().currentUser.role === 'super_admin' && <PaymentAccountsManager />}
 
       <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
         <div className="space-y-3">
@@ -446,69 +445,6 @@ export const AdminSettings: React.FC<AdminViewsProps> = () => {
             <span>Muat Ulang Data Admin</span>
           </button>
         </div>
-      </div>
-    </div>
-  );
-};
-
-// --- SITE LOGO ---
-const BrandingManager: React.FC = () => {
-  const saved = appStore.getState().branding;
-  const [draft, setDraft] = useState<Branding>(saved);
-  const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
-  const changed = draft.logoUrl !== saved.logoUrl || draft.showText !== saved.showText;
-
-  const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { setFormError('Ukuran logo maksimal 2 MB.'); return; }
-    setUploading(true); setFormError('');
-    try { const logoUrl = await businessClient.uploadLogo(file); setDraft(current => ({ ...current, logoUrl })); }
-    catch (error) { setFormError(error instanceof Error ? error.message : 'Gagal mengunggah logo'); }
-    finally { setUploading(false); }
-  };
-
-  const handleSave = async () => {
-    setSaving(true); setFormError('');
-    try {
-      const branding = await businessClient.updateBranding(draft);
-      appStore.setBusinessData({ branding }); setDraft(branding);
-      toast.success('Logo disimpan');
-    } catch (error) { setFormError(error instanceof Error ? error.message : 'Gagal menyimpan logo'); }
-    finally { setSaving(false); }
-  };
-
-  return (
-    <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-4">
-      <div>
-        <h3 className="text-sm font-bold text-[#304B47]">Logo Aplikasi</h3>
-        <p className="text-xs text-[#687D78]">Tampil di semua halaman. PNG, JPG, GIF, atau WEBP, maksimal 2 MB. Disarankan PNG dengan latar transparan.</p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="p-5 rounded-2xl bg-[#0F9E9A] flex items-center justify-center overflow-hidden"><SimulasiTestLogo variant="light" size="md" branding={draft} /></div>
-        <div className="p-5 rounded-2xl bg-white border border-[#E3ECE7] flex items-center justify-center overflow-hidden"><SimulasiTestLogo variant="dark" size="md" branding={draft} /></div>
-      </div>
-
-      {draft.logoUrl && (
-        <label className="flex items-start gap-2 text-xs text-[#304B47]">
-          <input type="checkbox" className="mt-0.5" checked={draft.showText} onChange={e => setDraft({ ...draft, showText: e.target.checked })} />
-          <span><strong>Tampilkan tulisan “ZonaTest.id” di samping logo</strong><br /><span className="text-[#687D78]">Matikan jika gambar logo sudah memuat nama. Saat aktif, logo juga dipakai sebagai ikon tab browser.</span></span>
-        </label>
-      )}
-
-      {formError && <p role="alert" className="text-xs text-red-700">{formError}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="px-4 py-2 rounded-xl border border-[#E3ECE7] text-xs font-bold text-[#304B47] cursor-pointer hover:bg-[#F8FAF9]">
-          {uploading ? 'Mengunggah...' : 'Pilih Gambar'}
-          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={handleFile} disabled={uploading || saving} className="sr-only" />
-        </label>
-        {draft.logoUrl && <button type="button" disabled={uploading || saving} onClick={() => { setFormError(''); setDraft({ logoUrl: null, showText: true }); }} className="px-4 py-2 rounded-xl border border-[#E3ECE7] text-xs font-semibold text-[#687D78] hover:bg-[#F8FAF9] disabled:opacity-50">Kembalikan Logo Bawaan</button>}
-        <button type="button" onClick={handleSave} disabled={!changed || uploading || saving} className="px-4 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] disabled:opacity-50 text-white text-xs font-bold">{saving ? 'Menyimpan...' : 'Simpan'}</button>
-        {changed && !uploading && <span className="text-xs text-[#687D78]">Belum disimpan</span>}
       </div>
     </div>
   );

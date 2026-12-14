@@ -1,6 +1,6 @@
 import { apiClient, apiRequest } from './apiClient';
 import type { AppState } from './store';
-import type { Article, Branding, LeadPartner, Order, PaymentAccount, TopUpPlan, UserProfile } from '../types';
+import type { Article, LeadPartner, Order, PaymentAccount, TopUpPlan, UserProfile } from '../types';
 
 type MemberData = Pick<AppState, 'orders' | 'ledgers' | 'userPackages' | 'attempts' | 'tickets'>;
 type AdminData = Pick<AppState, 'users' | 'orders' | 'ledgers' | 'userPackages' | 'attempts' | 'articles' | 'leads' | 'tickets' | 'pointCorrections'> & { verifiedQuestionCount: number; signupBonusPoints: number };
@@ -24,9 +24,6 @@ export const businessClient = {
   deletePaymentAccount: (id: string) => apiClient.delete(`/admin/payment/accounts/${id}`),
   uploadPaymentImage: async (file: File) => (await apiRequest<{ data: { url: string } }>('/admin/uploads/payment-images', { method: 'POST', body: imageForm(file) })).data.url,
   // Site logo
-  branding: async () => (await apiClient.get<{ data: Branding }>('/branding')).data,
-  updateBranding: async (input: Branding) => (await apiClient.put<{ data: Branding }>('/admin/settings/branding', input)).data,
-  uploadLogo: async (file: File) => (await apiRequest<{ data: { url: string } }>('/admin/uploads/branding-images', { method: 'POST', body: imageForm(file) })).data.url,
   updateProfile: async (name: string, phone: string) => (await apiClient.put<{ data: UserProfile }>('/member/profile', { name, phone })).data,
   createTicket: (subject: string, message: string) => apiClient.post('/member/tickets', { subject, message }),
   updateMemberStatus: (id: string, status: 'active' | 'suspended') => apiClient.put(`/admin/business/members/${id}/status`, { status }),

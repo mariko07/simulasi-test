@@ -4,7 +4,6 @@ import { authClient } from './services/authClient';
 import { masterClient, questionClient } from './services/masterClient';
 import { packageClient } from './services/examClient';
 import { businessClient } from './services/businessClient';
-import { assetUrl } from './services/apiClient';
 import { toast } from './services/toast';
 
 // Common Components
@@ -85,28 +84,12 @@ export default function App() {
     });
   }, []);
 
-  // An icon-style logo is also used as the browser tab icon.
-  const { logoUrl, showText } = appStore.getState().branding;
-  useEffect(() => {
-    const icons = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]')];
-    if (!icons.length || !logoUrl || !showText) return;
-    const saved = icons.map(icon => ({ icon, href: icon.href, type: icon.type, sizes: icon.getAttribute('sizes') }));
-    for (const icon of icons) { icon.removeAttribute('type'); icon.removeAttribute('sizes'); icon.href = assetUrl(logoUrl); }
-    return () => saved.forEach(({ icon, href, type, sizes }) => {
-      icon.href = href;
-      if (type) icon.type = type;
-      if (sizes) icon.setAttribute('sizes', sizes);
-    });
-  }, [logoUrl, showText]);
-
   useEffect(() => {
     appStore.setBusinessData({ users: [], orders: [], ledgers: [], userPackages: [], attempts: [], articles: [], leads: [], tickets: [], pointCorrections: [] });
     appStore.setAnonymousUser(); appStore.setCategories([]); appStore.setPackages([]); appStore.setQuestions([]);
     const publicData = Promise.all([masterClient.publicCategories(), packageClient.list(), businessClient.publicArticles(), businessClient.publicPlans()]).then(([categories, packages, articles, topUpPlans]) => {
       appStore.setCategories(categories); appStore.setPackages(packages); appStore.setBusinessData({ articles, topUpPlans });
     }).catch(error => setLoadError(error instanceof Error ? error.message : 'Gagal memuat data aplikasi'));
-    // The built-in logo stays in place when the branding request fails.
-    const brandingData = businessClient.branding().then(branding => appStore.setBusinessData({ branding }));
     const sessionData = authClient.session().then(async ({ data }) => {
       if (data.user) appStore.setAuthenticatedUser(data.user);
       const view = window.location.hash.slice(1).split('/')[0];
@@ -121,7 +104,7 @@ export default function App() {
         appStore.setBusinessData(adminData); appStore.setQuestions(questionRows);
       }
     }).catch(error => setLoadError(error instanceof Error ? error.message : 'Gagal memuat sesi'));
-    Promise.allSettled([publicData, brandingData, sessionData]).then(() => setDataReady(true));
+    Promise.allSettled([publicData, sessionData]).then(() => setDataReady(true));
   }, []);
 
   const initialRoute = window.location.hash.slice(1).split('/').map(decodeURIComponent);
