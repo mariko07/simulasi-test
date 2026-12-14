@@ -1,7 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { loadEnv } from './config/env';
+import { requestSurface, splitMode, surfaceOrigin } from './modules/auth/surface';
 import { healthRoutes } from './modules/health/routes';
 import { systemRoutes } from './modules/system/routes';
 import { authRoutes } from './modules/auth/routes';
@@ -18,11 +19,19 @@ import { adminUploadRoutes, publicUploadRoutes } from './modules/uploads/routes'
 
 export function createApp(origin = loadEnv().FRONTEND_ORIGIN) {
   const app = new Hono();
-  app.use('*', cors({ origin, credentials: true, allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowHeaders: ['Content-Type', 'Authorization'] }));
+  // Split mode: a browser may only call the API from the origin that belongs to the domain it reached.
+  // That keeps the member site from calling the backoffice API (and the reverse) even though both domains are same-site.
+  const allowedOrigin = (c: Context) => (splitMode() ? surfaceOrigin(c, origin) : origin);
+  app.use('*', cors({ origin: (requestOrigin, c) => (splitMode() ? (requestOrigin === allowedOrigin(c) ? requestOrigin : null) : origin), credentials: true, allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowHeaders: ['Content-Type', 'Authorization'] }));
   app.use('/api/v1/*', async (c, next) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && /(?:^|;\s*)simulasi_session=/.test(c.req.header('Cookie') || '')) {
-      if (c.req.header('Origin') !== origin) return c.json({ error: { code: 'CSRF_REJECTED', message: 'Request origin is not allowed' } }, 403);
+      if (!allowedOrigin(c) || c.req.header('Origin') !== allowedOrigin(c)) return c.json({ error: { code: 'CSRF_REJECTED', message: 'Request origin is not allowed' } }, 403);
     }
+    await next();
+  });
+  // Admin endpoints answer only on the backoffice domain. requireAuth and the permission checks still run after this.
+  app.use('/api/v1/admin/*', async (c, next) => {
+    if (splitMode() && requestSurface(c, origin) !== 'admin') return c.json({ error: { code: 'ADMIN_DOMAIN_ONLY', message: 'Admin endpoints are only available on the backoffice domain' } }, 403);
     await next();
   });
   app.route('/api/v1', healthRoutes);

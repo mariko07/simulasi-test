@@ -10,6 +10,7 @@ Monorepo aplikasi Simulasi Test berdasarkan frontend Google AI Studio. `frontend
 4. Buat database `simulasi_test` dengan charset `utf8mb4` bila belum ada. Jalankan `bun run db:migrate` untuk migration yang sudah ada. `db:generate` hanya diperlukan setelah schema diubah.
 5. Untuk data lokal baru: `bun run db:seed`, `bun run db:seed-master`, `bun run db:seed-packages`, `bun run db:seed-business`. Seeder akun hanya berjalan di development dan membutuhkan `SEED_*` dari env. Seeder tidak menghapus data existing.
 6. Jalankan `bun run dev:backend` dan `bun run dev:frontend` pada terminal terpisah. Periksa `GET http://localhost:4000/api/v1/ready`.
+7. Dua domain: situs member di `http://localhost:3000` dan backoffice admin di `http://backoffice.localhost:3000` (Chrome dan Edge membuka `*.localhost` tanpa pengaturan DNS). Backend mengenalinya lewat `FRONTEND_ORIGIN` dan `ADMIN_ORIGIN` di `backend/.env`; frontend memanggil API lewat proxy Vite (`VITE_API_BASE_URL=/api/v1`) sehingga tiap domain punya cookie sesi sendiri. Akun staf hanya bisa masuk di backoffice, member hanya di situs member, dan `/api/v1/admin/*` hanya dijawab di backoffice. Hapus `ADMIN_ORIGIN` untuk kembali ke satu domain.
 
 Pemeriksaan: `bun run test`, `bun run lint`, `bun run typecheck`, `bun run build`, `bun run db:audit`. Test integrasi membutuhkan MySQL dan Redis aktif serta akun seed lokal. Build frontend berada di `frontend/dist/`, build backend di `backend/dist/`.
 

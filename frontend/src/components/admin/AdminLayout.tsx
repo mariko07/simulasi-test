@@ -27,7 +27,8 @@ import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 interface AdminLayoutProps {
   currentView: string;
   onNavigate: (view: string, param?: string) => void;
-  onRequestAuth: (view: string) => void;
+  // Optional: only the member-site demo shortcuts (role switcher, view as member) need it. The backoffice passes none.
+  onRequestAuth?: (view: string) => void;
   onLogout: () => void;
   children: React.ReactNode;
 }
@@ -53,7 +54,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
   ];
 
   const handleRoleChange = (role: UserRole) => {
-    if (role !== currentUser.role) onRequestAuth('admin-dashboard');
+    if (role !== currentUser.role) onRequestAuth?.('admin-dashboard');
   };
 
   return (
@@ -75,7 +76,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
               {currentUser.role.replace('_', ' ').toUpperCase()}
             </span>
           </div>
-          <select
+          {onRequestAuth && <select
             value={currentUser.role}
             onChange={(e) => handleRoleChange(e.target.value as UserRole)}
             className="w-full text-xs font-semibold p-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47] focus:outline-none focus:border-[#0F9E9A]"
@@ -85,7 +86,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
             <option value="reviewer">Reviewer Kurikulum</option>
             <option value="finance">Finance & Payment</option>
             <option value="customer_service">Customer Service</option>
-          </select>
+          </select>}
         </div>
 
         {/* Menu Navigation */}
@@ -115,7 +116,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
 
         {/* Exit Admin Links */}
         <div className="p-4 border-t border-[#E3ECE7] space-y-1.5">
-          <button
+          {onRequestAuth && <button
             onClick={() => {
               onRequestAuth('member-dashboard');
             }}
@@ -123,7 +124,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
           >
             <UserCheck className="w-3.5 h-3.5" />
             <span>Lihat Sebagai Member</span>
-          </button>
+          </button>}
           <button
             onClick={() => onNavigate('public-home')}
             className="w-full py-2 px-3 rounded-xl text-xs font-semibold text-[#687D78] hover:bg-[#F8FAF9] transition-colors flex items-center justify-center gap-1.5"
@@ -165,14 +166,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
             <span className="hidden sm:inline-block text-[11px] font-semibold text-[#687D78]">
               Login: <strong>{currentUser.name}</strong>
             </span>
-            <button
+            {onRequestAuth && <button
               onClick={() => {
                 onRequestAuth('member-dashboard');
               }}
               className="px-3 py-1.5 rounded-xl bg-[#F8FAF9] hover:bg-[#E5F5ED] border border-[#E3ECE7] text-xs font-bold text-[#304B47] transition-colors"
             >
               Beralih ke Member
-            </button>
+            </button>}
             <button
               onClick={onLogout}
               className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFF5F5] border border-[#E3ECE7] text-xs font-bold text-[#C53030] transition-colors flex items-center gap-1.5"

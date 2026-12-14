@@ -8,6 +8,10 @@ const schema = z.object({
   // Set to true only behind a reverse proxy that overwrites X-Real-IP (see deploy/nginx.conf).
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   FRONTEND_ORIGIN: z.url().default('http://localhost:3000'),
+  // Address of the admin backoffice (e.g. https://backoffice.example.com). When set, the API runs in split mode:
+  // staff sign in only there, members only on FRONTEND_ORIGIN, and /api/v1/admin/* answers only on this domain.
+  // Empty keeps the single-domain behaviour. Each domain must proxy /api/ to this API (see deploy/nginx.conf).
+  ADMIN_ORIGIN: z.string().trim().optional().transform(value => value || undefined).pipe(z.url().optional()),
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
   SIGNUP_BONUS_POINTS: z.coerce.number().int().min(0).max(100000).default(35),

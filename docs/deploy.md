@@ -1,6 +1,6 @@
 # Deploy ke VPS
 
-Panduan untuk VPS Ubuntu 22.04/24.04 dengan satu domain. Nginx menyajikan frontend hasil build dan meneruskan `/api/` ke backend Bun di `127.0.0.1:4000`. MySQL dan Redis berjalan di VPS yang sama dan hanya bisa diakses dari localhost. Ganti `example.com` dengan domain Anda di setiap langkah.
+Panduan untuk VPS Ubuntu 22.04/24.04 dengan dua domain: situs member (`example.com`) dan backoffice admin (`backoffice.example.com`), satu build frontend, satu backend, satu database. Nginx menyajikan frontend hasil build dan meneruskan `/api/` ke backend Bun di `127.0.0.1:4000`. MySQL dan Redis berjalan di VPS yang sama dan hanya bisa diakses dari localhost. Ganti `example.com` dengan domain Anda di setiap langkah.
 
 File pendukung ada di `deploy/`:
 
@@ -14,7 +14,7 @@ File pendukung ada di `deploy/`:
 
 ## 1. Siapkan server
 
-Arahkan DNS `A` record domain (dan `www`) ke IP VPS terlebih dahulu, karena certbot membutuhkannya.
+Arahkan DNS `A` record domain (dan `www`) **dan `backoffice`** ke IP VPS terlebih dahulu, karena certbot membutuhkannya. Jika DNS dikelola lewat Cloudflare, pakai mode DNS only (awan abu-abu) selama certbot berjalan: sertifikat gratis Cloudflare tidak mencakup nama dua tingkat seperti `backoffice.sub.example.com`.
 
 ```bash
 sudo apt update && sudo apt upgrade -y
@@ -77,7 +77,7 @@ chmod 600 backend/.env
 cp deploy/frontend.env.example frontend/.env.production
 ```
 
-`FRONTEND_ORIGIN` harus persis sama dengan alamat yang tampil di browser, misalnya `https://example.com`, tanpa garis miring di akhir. Jika situs juga diakses lewat `www`, pilih satu alamat dan arahkan yang lain ke sana. Request dengan origin berbeda akan ditolak (`CSRF_REJECTED`).
+`FRONTEND_ORIGIN` (situs member) dan `ADMIN_ORIGIN` (backoffice) harus persis sama dengan alamat yang tampil di browser, misalnya `https://example.com` dan `https://backoffice.example.com`, tanpa garis miring di akhir. Dengan `ADMIN_ORIGIN` terisi, API berjalan dalam mode dua domain: akun staf hanya bisa masuk di backoffice, member hanya di situs member, dan `/api/v1/admin/*` hanya dijawab di backoffice. Kosongkan `ADMIN_ORIGIN` untuk kembali ke satu domain. Jika situs juga diakses lewat `www`, pilih satu alamat dan arahkan yang lain ke sana. Request dengan origin berbeda akan ditolak (`CSRF_REJECTED`).
 
 ## 5. Install, build, migrasi, akun admin
 
@@ -132,8 +132,10 @@ sudo ln -s /etc/nginx/sites-available/simulasi-test /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 
-sudo certbot --nginx -d DOMAIN_ANDA -d www.DOMAIN_ANDA --redirect
+sudo certbot --nginx -d DOMAIN_ANDA -d www.DOMAIN_ANDA -d backoffice.DOMAIN_ANDA --redirect
 ```
+
+`nginx.conf` berisi dua blok `server` (member dan backoffice). Keduanya wajib memakai `proxy_set_header Host $host` pada `/api/`, karena API membedakan kedua situs dari header Host. Jangan memakai `default_server`, agar domain lain di VPS yang sama tidak jatuh ke situs ini.
 
 Certbot menambahkan blok HTTPS dan redirect dari HTTP, lalu memperpanjang sertifikat otomatis. HTTPS wajib: di production cookie sesi bertanda `Secure`, sehingga login tidak berfungsi lewat HTTP biasa.
 
@@ -142,10 +144,19 @@ Nginx harus membaca `frontend/dist`. Jika halaman memberi 403, pastikan folder i
 ## 8. Periksa hasil
 
 - `https://DOMAIN_ANDA/api/v1/ready` mengembalikan status siap untuk MySQL dan Redis.
-- Halaman utama tampil, lalu login dengan akun admin berhasil.
+- Halaman utama tampil di `https://DOMAIN_ANDA`, dan login member (email/kata sandi dan Google) berhasil. Di sana tidak ada akses admin.
+- `https://backoffice.DOMAIN_ANDA` menampilkan halaman login backoffice tanpa daftar dan tombol Google. Login dengan akun admin berhasil; login dengan akun member ditolak.
+- Akun admin yang dicoba di `https://DOMAIN_ANDA` ditolak, dan `https://DOMAIN_ANDA/api/v1/admin/permissions` mengembalikan 403 `ADMIN_DOMAIN_ONLY`.
+- Sertifikat `backoffice.DOMAIN_ANDA` valid untuk nama itu (`echo | openssl s_client -connect backoffice.DOMAIN_ANDA:443 -servername backoffice.DOMAIN_ANDA | openssl x509 -noout -ext subjectAltName`).
 - Upload gambar soal di panel admin, lalu pastikan gambar tampil di ruang ujian.
 - Tambahkan rekening/QRIS, buat order top up dengan akun member, upload bukti, lalu setujui dari menu Transaksi dan pastikan poin bertambah.
 - Coba "Lupa sandi" dengan email Anda sendiri dan pastikan email reset diterima.
+
+## Dua domain: catatan penting
+
+- Sesi login tersimpan di cookie per domain (cookie tanpa atribut `Domain`), jadi login di `example.com` tidak ikut ke `backoffice.example.com` dan sebaliknya. Admin yang tadinya login di domain member harus login ulang di backoffice.
+- Google Sign-In hanya untuk member: daftarkan `https://example.com` di Authorized JavaScript origins, tidak perlu mendaftarkan backoffice.
+- Tautan reset kata sandi untuk akun staf mengarah ke backoffice, untuk member ke situs member.
 
 ## Update rutin
 

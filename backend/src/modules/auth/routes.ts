@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
+import { createMiddleware } from 'hono/factory';
 import { zValidator } from '@hono/zod-validator';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -11,12 +12,13 @@ import { createSession, readSession, revokeAllSessions, revokeSession } from './
 import { publicUser } from './middleware';
 import { loadEnv } from '../../config/env';
 import { verifyGoogleCredential } from './google';
+import { requestSurface, roleAllowedOnSurface, splitMode } from './surface';
 
 export const authRoutes = new Hono();
 authRoutes.get('/session', async c => {
   const userId = await readSession(c);
   const user = userId ? await getDb().query.users.findFirst({ where: eq(users.id, userId) }) : null;
-  return c.json({ data: { user: user?.status === 'active' ? publicUser(user) : null } });
+  return c.json({ data: { user: user?.status === 'active' && roleAllowedOnSurface(c, user.role) ? publicUser(user) : null } });
 });
 const email = z.email().max(255).transform(value => value.trim().toLowerCase());
 const password = z.string().min(6).max(128);
@@ -24,6 +26,12 @@ const registerSchema = z.object({ name: z.string().trim().min(2).max(255), email
 const loginSchema = z.object({ email, password: z.string().min(1) });
 const validate = <T extends z.ZodType>(schema: T) => zValidator('json', schema, (result, c) => {
   if (!result.success) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request body', details: z.flattenError(result.error) } }, 400);
+});
+
+// Registration, guest sessions and Google sign-in belong to the member site; the backoffice only signs staff in.
+const memberDomainOnly = () => createMiddleware(async (c, next) => {
+  if (splitMode() && requestSurface(c) !== 'member') return c.json({ error: { code: 'MEMBER_DOMAIN_ONLY', message: 'Not available on this domain' } }, 403);
+  await next();
 });
 
 // Creates a member with the signup bonus and takes over the exam attempts of the guest session, if any.
@@ -48,7 +56,7 @@ async function createMember(c: Context, input: { name: string; email: string; pa
   return user;
 }
 
-authRoutes.post('/register', validate(registerSchema), async c => {
+authRoutes.post('/register', memberDomainOnly(), validate(registerSchema), async c => {
   const input = c.req.valid('json');
   if (!await allowAuthAttempt('register', input.email)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
   const db = getDb();
@@ -65,6 +73,13 @@ authRoutes.post('/login', validate(loginSchema), async c => {
   const user = await getDb().query.users.findFirst({ where: eq(users.email, input.email) });
   if (!user || !await Bun.password.verify(input.password, user.passwordHash)) return c.json({ error: { code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect' } }, 401);
   if (user.status !== 'active') return c.json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'Account is suspended' } }, 403);
+  if (splitMode()) {
+    const surface = requestSurface(c);
+    // Staff cannot sign in on the member site, and it does not say why: to that form the account simply does not exist.
+    if (surface === 'member' && user.role !== 'member') return c.json({ error: { code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect' } }, 401);
+    if (surface === 'admin' && user.role === 'member') return c.json({ error: { code: 'NOT_STAFF', message: 'This account has no backoffice access' } }, 403);
+    if (surface === 'unknown') return c.json({ error: { code: 'FORBIDDEN_ORIGIN', message: 'Sign in through the website' } }, 403);
+  }
   await createSession(c, user.id);
   return c.json({ data: { user: publicUser(user) } });
 });
@@ -74,7 +89,7 @@ authRoutes.post('/login', validate(loginSchema), async c => {
 // The browser needs the public client id to render the Google button; null means the feature is switched off.
 authRoutes.get('/config', c => c.json({ data: { googleClientId: loadEnv().GOOGLE_CLIENT_ID ?? null } }));
 
-authRoutes.post('/google', validate(z.object({ credential: z.string().min(20).max(4096) })), async c => {
+authRoutes.post('/google', memberDomainOnly(), validate(z.object({ credential: z.string().min(20).max(4096) })), async c => {
   const clientId = loadEnv().GOOGLE_CLIENT_ID;
   if (!clientId) return c.json({ error: { code: 'GOOGLE_UNCONFIGURED', message: 'Sign in with Google is not available' } }, 503);
   if (!await allowRateAttempt('google', clientIp(c), 20, 300)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
@@ -102,11 +117,11 @@ authRoutes.post('/logout', async c => {
   return c.json({ data: { success: true } });
 });
 
-authRoutes.post('/guest', async c => {
+authRoutes.post('/guest', memberDomainOnly(), async c => {
   const existingId = await readSession(c);
   if (existingId) {
     const existing = await getDb().query.users.findFirst({ where: eq(users.id, existingId) });
-    if (existing?.status === 'active') return c.json({ data: { user: publicUser(existing) } });
+    if (existing?.status === 'active' && roleAllowedOnSurface(c, existing.role)) return c.json({ data: { user: publicUser(existing) } });
   }
   if (!await allowAuthAttempt('guest', clientIp(c))) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
   const id = crypto.randomUUID();
@@ -138,7 +153,9 @@ authRoutes.post('/password/forgot', validate(z.object({ email })), async c => {
       await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
       await tx.insert(passwordResetTokens).values({ id: crypto.randomUUID(), userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + RESET_TTL_MINUTES * 60_000), createdAt: now });
     });
-    const link = `${loadEnv().FRONTEND_ORIGIN}/#reset-password/${token}`;
+    const { FRONTEND_ORIGIN, ADMIN_ORIGIN } = loadEnv();
+    // Staff reset their password on the backoffice, members on the member site.
+    const link = `${user.role !== 'member' && ADMIN_ORIGIN ? ADMIN_ORIGIN : FRONTEND_ORIGIN}/#reset-password/${token}`;
     // Not awaited: waiting for the mail server would make known emails answer slower than unknown ones.
     sendPasswordResetEmail(user.email, user.name, link, RESET_TTL_MINUTES).catch(error => console.error('Password reset email failed:', error));
   }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { appStore, isSignedIn } from './services/store';
 import { authClient } from './services/authClient';
-import { masterClient, questionClient } from './services/masterClient';
+import { masterClient } from './services/masterClient';
 import { packageClient } from './services/examClient';
 import { businessClient } from './services/businessClient';
 import { toast } from './services/toast';
@@ -45,32 +45,17 @@ const MemberLeaderboard = React.lazy(() => memberHistory().then(module => ({ def
 const MemberProfile = React.lazy(() => memberHistory().then(module => ({ default: module.MemberProfile })));
 const MemberHelp = React.lazy(() => memberHistory().then(module => ({ default: module.MemberHelp })));
 
-// Admin Layout & Views
-import { AdminLayout } from './components/admin/AdminLayout';
-const AdminDashboard = React.lazy(() => import('./views/admin/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
-const AdminMembers = React.lazy(() => import('./views/admin/AdminMembers').then(module => ({ default: module.AdminMembers })));
-const AdminQuestionBank = React.lazy(() => import('./views/admin/AdminQuestionsAndImport').then(module => ({ default: module.AdminQuestionBank })));
-const AdminImportQuestions = React.lazy(() => import('./views/admin/AdminImportQuestions').then(module => ({ default: module.AdminImportQuestions })));
-const adminPackages = () => import('./views/admin/AdminPackagesAndOrders');
-const AdminPackages = React.lazy(() => adminPackages().then(module => ({ default: module.AdminPackages })));
-const AdminOrders = React.lazy(() => adminPackages().then(module => ({ default: module.AdminOrders })));
-const AdminPointLedger = React.lazy(() => adminPackages().then(module => ({ default: module.AdminPointLedger })));
-const adminMarketing = () => import('./views/admin/AdminMarketingAndSettings');
-const AdminCMSArticles = React.lazy(() => adminMarketing().then(module => ({ default: module.AdminCMSArticles })));
-const AdminLeads = React.lazy(() => adminMarketing().then(module => ({ default: module.AdminLeads })));
-const AdminTickets = React.lazy(() => adminMarketing().then(module => ({ default: module.AdminTickets })));
-const AdminRolesMatrix = React.lazy(() => adminMarketing().then(module => ({ default: module.AdminRolesMatrix })));
-const AdminSettings = React.lazy(() => adminMarketing().then(module => ({ default: module.AdminSettings })));
-
 // Exam Room
 const ExamRoom = React.lazy(() => import('./views/exam/ExamRoom').then(module => ({ default: module.ExamRoom })));
 import { CategoryId } from './types';
 
-// Member pages need a signed-in account (not a free-tryout guest); admin pages need a staff role.
+// Member pages need a signed-in account (not a free-tryout guest).
 function needsSignIn(view: string) {
-  const user = appStore.getState().currentUser;
-  return (view.startsWith('member-') || view.startsWith('admin-')) && (!isSignedIn(user) || (view.startsWith('admin-') && user.role === 'member'));
+  return view.startsWith('member-') && !isSignedIn(appStore.getState().currentUser);
 }
+
+// The admin screens live on the backoffice domain only; here their addresses just lead home.
+const isAdminView = (view: string) => view.startsWith('admin-');
 
 export default function App() {
   const [, setTick] = useState(0);
@@ -93,22 +78,19 @@ export default function App() {
     const sessionData = authClient.session().then(async ({ data }) => {
       if (data.user) appStore.setAuthenticatedUser(data.user);
       const view = window.location.hash.slice(1).split('/')[0];
-      if (needsSignIn(view)) {
+      if (isAdminView(view)) { setCurrentView('public-home'); window.location.hash = 'public-home'; }
+      else if (needsSignIn(view)) {
         setAuthRedirectView(view);
         setCurrentView('public-home'); window.location.hash = 'public-home'; setAuthModalOpen(true);
       }
       if (!data.user) return;
       appStore.setBusinessData(await businessClient.memberData());
-      if (data.user.role !== 'member') {
-        const [adminData, questionRows] = await Promise.all([businessClient.adminData(), questionClient.list()]);
-        appStore.setBusinessData(adminData); appStore.setQuestions(questionRows);
-      }
     }).catch(error => setLoadError(error instanceof Error ? error.message : 'Gagal memuat sesi'));
     Promise.allSettled([publicData, sessionData]).then(() => setDataReady(true));
   }, []);
 
   const initialRoute = window.location.hash.slice(1).split('/').map(decodeURIComponent);
-  const [currentView, setCurrentView] = useState<string>(initialRoute[0] || 'public-home');
+  const [currentView, setCurrentView] = useState<string>(initialRoute[0] && !isAdminView(initialRoute[0]) ? initialRoute[0] : 'public-home');
   const [viewParam, setViewParam] = useState<string>(initialRoute[1] || '');
 
   // Auth modal state
@@ -119,6 +101,7 @@ export default function App() {
   useEffect(() => {
     const syncRoute = () => {
       const [view = 'public-home', param = ''] = window.location.hash.slice(1).split('/').map(decodeURIComponent);
+      if (isAdminView(view)) { setCurrentView('public-home'); setViewParam(''); window.location.hash = 'public-home'; return; }
       if (needsSignIn(view)) {
         setAuthRedirectView(view); setAuthTab('login'); setAuthModalOpen(true);
         setCurrentView('public-home'); setViewParam(''); window.location.hash = 'public-home';
@@ -131,6 +114,7 @@ export default function App() {
   }, []);
 
   const handleNavigate = (view: string, param?: string) => {
+    if (isAdminView(view)) { view = 'public-home'; param = undefined; }
     if (needsSignIn(view)) {
       setAuthRedirectView(view); setAuthTab('login'); setAuthModalOpen(true); view = 'public-home'; param = undefined;
     }
@@ -154,9 +138,6 @@ export default function App() {
     toast.success('Anda sudah keluar.');
     handleNavigate('public-home');
   };
-  const handleRequestAuth = (view: string) => {
-    setAuthRedirectView(view); setAuthTab('login'); setAuthModalOpen(true); handleNavigate('public-home');
-  };
 
   if (!dataReady) return <LoadingScreen />;
   if (loadError) return <div className="min-h-screen bg-white text-[#304B47] flex flex-col items-center justify-center gap-3 text-sm"><p role="alert">{loadError}</p><button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-[#0F9E9A] text-white">Coba Lagi</button></div>;
@@ -174,29 +155,7 @@ export default function App() {
     );
   }
 
-  // --- 2. ADMIN AREA VIEWS ---
-  if (currentView.startsWith('admin-')) {
-    return (
-      <AdminLayout currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth} onLogout={handleLogout}>
-        <React.Suspense fallback={<LoadingInline />}>
-        {currentView === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
-        {currentView === 'admin-members' && <AdminMembers onNavigate={handleNavigate} />}
-        {currentView === 'admin-questions' && <AdminQuestionBank onNavigate={handleNavigate} />}
-        {currentView === 'admin-import-questions' && <AdminImportQuestions onNavigate={handleNavigate} />}
-        {currentView === 'admin-packages' && <AdminPackages onNavigate={handleNavigate} />}
-        {currentView === 'admin-orders' && <AdminOrders onNavigate={handleNavigate} />}
-        {currentView === 'admin-ledger' && <AdminPointLedger onNavigate={handleNavigate} />}
-        {currentView === 'admin-articles' && <AdminCMSArticles onNavigate={handleNavigate} />}
-        {currentView === 'admin-leads' && <AdminLeads onNavigate={handleNavigate} />}
-        {currentView === 'admin-tickets' && <AdminTickets onNavigate={handleNavigate} />}
-        {currentView === 'admin-roles' && <AdminRolesMatrix onNavigate={handleNavigate} />}
-        {currentView === 'admin-settings' && <AdminSettings onNavigate={handleNavigate} />}
-        </React.Suspense>
-      </AdminLayout>
-    );
-  }
-
-  // --- 3. MEMBER AREA VIEWS ---
+  // --- 2. MEMBER AREA VIEWS ---
   if (currentView.startsWith('member-')) {
     return (
       <MemberLayout currentView={currentView} onNavigate={handleNavigate} onLogout={handleLogout}>
@@ -216,7 +175,7 @@ export default function App() {
     );
   }
 
-  // --- 4. PUBLIC AREA VIEWS ---
+  // --- 3. PUBLIC AREA VIEWS ---
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#304B47]">
       <Navbar
@@ -312,10 +271,6 @@ export default function App() {
           authClient.me().then(async ({ data }) => {
             appStore.setAuthenticatedUser(data.user);
             appStore.setBusinessData(await businessClient.memberData());
-            if (data.user.role !== 'member') {
-              const [adminData, questionRows] = await Promise.all([businessClient.adminData(), questionClient.list()]);
-              appStore.setBusinessData(adminData); appStore.setQuestions(questionRows);
-            }
             handleNavigate(target);
           }).catch(() => handleNavigate('public-home'));
         }}
