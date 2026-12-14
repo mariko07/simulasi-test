@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { appStore } from './services/store';
+import { appStore, isSignedIn } from './services/store';
 import { authClient } from './services/authClient';
 import { masterClient, questionClient } from './services/masterClient';
 import { packageClient } from './services/examClient';
 import { businessClient } from './services/businessClient';
 import { assetUrl } from './services/apiClient';
+import { toast } from './services/toast';
 
 // Common Components
 import { Navbar } from './components/public/Navbar';
 import { Footer } from './components/public/Footer';
 import { AuthModal } from './components/public/AuthModal';
+import { LoadingScreen, LoadingInline } from './components/common/LoadingScreen';
 
 // Public Views
 const HomePage = React.lazy(() => import('./views/public/HomePage').then(module => ({ default: module.HomePage })));
@@ -65,6 +67,12 @@ const AdminSettings = React.lazy(() => adminMarketing().then(module => ({ defaul
 const ExamRoom = React.lazy(() => import('./views/exam/ExamRoom').then(module => ({ default: module.ExamRoom })));
 import { CategoryId } from './types';
 
+// Member pages need a signed-in account (not a free-tryout guest); admin pages need a staff role.
+function needsSignIn(view: string) {
+  const user = appStore.getState().currentUser;
+  return (view.startsWith('member-') || view.startsWith('admin-')) && (!isSignedIn(user) || (view.startsWith('admin-') && user.role === 'member'));
+}
+
 export default function App() {
   const [, setTick] = useState(0);
   const [dataReady, setDataReady] = useState(false);
@@ -80,11 +88,15 @@ export default function App() {
   // An icon-style logo is also used as the browser tab icon.
   const { logoUrl, showText } = appStore.getState().branding;
   useEffect(() => {
-    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!icon || !logoUrl || !showText) return;
-    const { href, type } = icon;
-    icon.removeAttribute('type'); icon.href = assetUrl(logoUrl);
-    return () => { icon.type = type; icon.href = href; };
+    const icons = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]')];
+    if (!icons.length || !logoUrl || !showText) return;
+    const saved = icons.map(icon => ({ icon, href: icon.href, type: icon.type, sizes: icon.getAttribute('sizes') }));
+    for (const icon of icons) { icon.removeAttribute('type'); icon.removeAttribute('sizes'); icon.href = assetUrl(logoUrl); }
+    return () => saved.forEach(({ icon, href, type, sizes }) => {
+      icon.href = href;
+      if (type) icon.type = type;
+      if (sizes) icon.setAttribute('sizes', sizes);
+    });
   }, [logoUrl, showText]);
 
   useEffect(() => {
@@ -96,14 +108,13 @@ export default function App() {
     // The built-in logo stays in place when the branding request fails.
     const brandingData = businessClient.branding().then(branding => appStore.setBusinessData({ branding }));
     const sessionData = authClient.session().then(async ({ data }) => {
-      if (!data.user) {
-        if (window.location.hash.startsWith('#admin-') || window.location.hash.startsWith('#member-')) {
-          setAuthRedirectView(window.location.hash.slice(1).split('/')[0]);
-          setCurrentView('public-home'); window.location.hash = 'public-home'; setAuthModalOpen(true);
-        }
-        return;
+      if (data.user) appStore.setAuthenticatedUser(data.user);
+      const view = window.location.hash.slice(1).split('/')[0];
+      if (needsSignIn(view)) {
+        setAuthRedirectView(view);
+        setCurrentView('public-home'); window.location.hash = 'public-home'; setAuthModalOpen(true);
       }
-      appStore.setAuthenticatedUser(data.user);
+      if (!data.user) return;
       appStore.setBusinessData(await businessClient.memberData());
       if (data.user.role !== 'member') {
         const [adminData, questionRows] = await Promise.all([businessClient.adminData(), questionClient.list()]);
@@ -125,9 +136,7 @@ export default function App() {
   useEffect(() => {
     const syncRoute = () => {
       const [view = 'public-home', param = ''] = window.location.hash.slice(1).split('/').map(decodeURIComponent);
-      const user = appStore.getState().currentUser;
-      if ((view.startsWith('member-') && user.id === 'anonymous') ||
-          (view.startsWith('admin-') && (user.id === 'anonymous' || user.role === 'member'))) {
+      if (needsSignIn(view)) {
         setAuthRedirectView(view); setAuthTab('login'); setAuthModalOpen(true);
         setCurrentView('public-home'); setViewParam(''); window.location.hash = 'public-home';
         return;
@@ -139,9 +148,7 @@ export default function App() {
   }, []);
 
   const handleNavigate = (view: string, param?: string) => {
-    const user = appStore.getState().currentUser;
-    if ((view.startsWith('member-') && user.id === 'anonymous') ||
-        (view.startsWith('admin-') && (user.id === 'anonymous' || user.role === 'member'))) {
+    if (needsSignIn(view)) {
       setAuthRedirectView(view); setAuthTab('login'); setAuthModalOpen(true); view = 'public-home'; param = undefined;
     }
     setCurrentView(view);
@@ -155,18 +162,27 @@ export default function App() {
     if (redirectView) setAuthRedirectView(redirectView);
     setAuthModalOpen(true);
   };
+  // Ends the server session and clears everything that belonged to the signed-in account.
+  const handleLogout = async () => {
+    await authClient.logout().catch(() => undefined);
+    appStore.setAnonymousUser();
+    appStore.setBusinessData({ users: [], orders: [], ledgers: [], userPackages: [], attempts: [], leads: [], tickets: [], pointCorrections: [] });
+    appStore.setQuestions([]);
+    toast.success('Anda sudah keluar.');
+    handleNavigate('public-home');
+  };
   const handleRequestAuth = (view: string) => {
     setAuthRedirectView(view); setAuthTab('login'); setAuthModalOpen(true); handleNavigate('public-home');
   };
 
-  if (!dataReady) return <div className="min-h-screen bg-white text-[#304B47] flex items-center justify-center text-sm">Memuat Simulasi Test...</div>;
+  if (!dataReady) return <LoadingScreen />;
   if (loadError) return <div className="min-h-screen bg-white text-[#304B47] flex flex-col items-center justify-center gap-3 text-sm"><p role="alert">{loadError}</p><button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-[#0F9E9A] text-white">Coba Lagi</button></div>;
 
   // --- 1. EXAM ROOM VIEW (No Navbar, No Footer) ---
   if (currentView.startsWith('ujian-')) {
     const pkgId = currentView.replace('ujian-', '');
     return (
-      <React.Suspense fallback={<div className="min-h-screen bg-white text-[#304B47] flex items-center justify-center text-sm">Memuat Simulasi Test...</div>}><ExamRoom
+      <React.Suspense fallback={<LoadingScreen />}><ExamRoom
         packageId={pkgId}
         attemptId={viewParam || undefined}
         onExit={() => handleNavigate('member-dashboard')}
@@ -178,8 +194,8 @@ export default function App() {
   // --- 2. ADMIN AREA VIEWS ---
   if (currentView.startsWith('admin-')) {
     return (
-      <AdminLayout currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth}>
-        <React.Suspense fallback={<div className="text-sm text-[#304B47]">Memuat Simulasi Test...</div>}>
+      <AdminLayout currentView={currentView} onNavigate={handleNavigate} onRequestAuth={handleRequestAuth} onLogout={handleLogout}>
+        <React.Suspense fallback={<LoadingInline />}>
         {currentView === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
         {currentView === 'admin-members' && <AdminMembers onNavigate={handleNavigate} />}
         {currentView === 'admin-questions' && <AdminQuestionBank onNavigate={handleNavigate} />}
@@ -200,8 +216,8 @@ export default function App() {
   // --- 3. MEMBER AREA VIEWS ---
   if (currentView.startsWith('member-')) {
     return (
-      <MemberLayout currentView={currentView} onNavigate={handleNavigate}>
-        <React.Suspense fallback={<div className="text-sm text-[#304B47]">Memuat Simulasi Test...</div>}>
+      <MemberLayout currentView={currentView} onNavigate={handleNavigate} onLogout={handleLogout}>
+        <React.Suspense fallback={<LoadingInline />}>
         {currentView === 'member-dashboard' && <MemberDashboard onNavigate={handleNavigate} />}
         {currentView === 'member-catalog' && <MemberCatalog onNavigate={handleNavigate} />}
         {currentView === 'member-my-packages' && <MemberMyPackages onNavigate={handleNavigate} />}
@@ -227,7 +243,7 @@ export default function App() {
       />
 
       <main className="flex-1">
-        <React.Suspense fallback={<div className="min-h-screen bg-white text-[#304B47] flex items-center justify-center text-sm">Memuat Simulasi Test...</div>}>
+        <React.Suspense fallback={<LoadingScreen />}>
         {currentView === 'public-home' && (
           <HomePage onNavigate={handleNavigate} onOpenAuth={handleOpenAuth} />
         )}

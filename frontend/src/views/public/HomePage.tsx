@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { appStore } from '../../services/store';
+import { appStore, isSignedIn } from '../../services/store';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
 import { 
   CheckCircle2, 
@@ -105,6 +105,7 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) => {
   const state = appStore.getState();
   const currentUser = state.currentUser;
+  const signedIn = isSignedIn(currentUser);
   const categories = state.categories || [];
   const [activePopularTab, setActivePopularTab] = useState<'CPNS' | 'LPDP' | 'UTBK' | 'TOEFL'>('CPNS');
   const packages = state.packages || [];
@@ -717,7 +718,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                 {/* Buy Button with subtle micro-interaction */}
                 <button
                   onClick={() => {
-                    if (currentUser.id !== 'anonymous' && !currentUser.email.endsWith('@local.invalid')) {
+                    if (signedIn) {
                       onNavigate('member-topup');
                     } else {
                       onOpenAuth('register', 'member-topup');
@@ -824,10 +825,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
               Coba Tryout Gratis Sekarang
             </button>
             <button
-              onClick={() => onOpenAuth('register')}
+              onClick={() => signedIn ? onNavigate(currentUser.role === 'member' ? 'member-dashboard' : 'admin-dashboard') : onOpenAuth('register')}
               className="px-4.5 py-2.5 rounded-xl bg-[#0C807D] hover:bg-[#095C5A] text-white font-bold text-xs sm:text-sm border border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
             >
-              Daftar & Klaim 35 Poin
+              {signedIn ? 'Buka Dashboard Saya' : 'Daftar & Klaim 35 Poin'}
             </button>
           </motion.div>
         </div>

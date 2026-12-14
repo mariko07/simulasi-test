@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import { mailConfigured, sendPasswordResetEmail } from './mailer';
 import { createSession, readSession, revokeAllSessions, revokeSession } from './session';
 import { publicUser } from './middleware';
 import { loadEnv } from '../../config/env';
+import { verifyGoogleCredential } from './google';
 
 export const authRoutes = new Hono();
 authRoutes.get('/session', async c => {
@@ -25,16 +26,15 @@ const validate = <T extends z.ZodType>(schema: T) => zValidator('json', schema, 
   if (!result.success) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request body', details: z.flattenError(result.error) } }, 400);
 });
 
-authRoutes.post('/register', validate(registerSchema), async c => {
-  const input = c.req.valid('json');
-  if (!await allowAuthAttempt('register', input.email)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+// Creates a member with the signup bonus and takes over the exam attempts of the guest session, if any.
+// Returns null when the email was taken in the meantime.
+async function createMember(c: Context, input: { name: string; email: string; passwordHash: string; phone: string | null; avatar: string | null }) {
   const db = getDb();
   const guestId = await readSession(c);
   const guest = guestId ? await db.query.users.findFirst({ where: eq(users.id, guestId) }) : null;
-  if (await db.query.users.findFirst({ where: eq(users.email, input.email) })) return c.json({ error: { code: 'EMAIL_EXISTS', message: 'Email already registered' } }, 409);
   const now = new Date();
   const signupBonus = loadEnv().SIGNUP_BONUS_POINTS;
-  const user = { id: crypto.randomUUID(), name: input.name, email: input.email, passwordHash: await Bun.password.hash(input.password, { algorithm: 'argon2id' as const }), role: 'member' as const, status: 'active' as const, phone: input.phone || null, points: signupBonus, createdAt: now };
+  const user = { id: crypto.randomUUID(), ...input, role: 'member' as const, status: 'active' as const, points: signupBonus, createdAt: now };
   try {
     await db.transaction(async tx => {
       await tx.insert(users).values(user);
@@ -42,11 +42,21 @@ authRoutes.post('/register', validate(registerSchema), async c => {
       if (signupBonus) await tx.insert(pointLedger).values({ id: crypto.randomUUID(), userId: user.id, type: 'initial_balance', pointsDelta: signupBonus, balanceAfter: signupBonus, referenceId: user.id, description: 'Saldo awal registrasi', createdAt: now, performedBy: 'system' });
     });
   } catch (error) {
-    if (typeof error === 'object' && error && 'code' in error && error.code === 'ER_DUP_ENTRY') return c.json({ error: { code: 'EMAIL_EXISTS', message: 'Email already registered' } }, 409);
+    if (typeof error === 'object' && error && 'code' in error && error.code === 'ER_DUP_ENTRY') return null;
     throw error;
   }
+  return user;
+}
+
+authRoutes.post('/register', validate(registerSchema), async c => {
+  const input = c.req.valid('json');
+  if (!await allowAuthAttempt('register', input.email)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+  const db = getDb();
+  if (await db.query.users.findFirst({ where: eq(users.email, input.email) })) return c.json({ error: { code: 'EMAIL_EXISTS', message: 'Email already registered' } }, 409);
+  const user = await createMember(c, { name: input.name, email: input.email, passwordHash: await Bun.password.hash(input.password, { algorithm: 'argon2id' as const }), phone: input.phone || null, avatar: null });
+  if (!user) return c.json({ error: { code: 'EMAIL_EXISTS', message: 'Email already registered' } }, 409);
   await createSession(c, user.id);
-  return c.json({ data: { user: publicUser({ ...user, avatar: null }) } }, 201);
+  return c.json({ data: { user: publicUser(user) } }, 201);
 });
 
 authRoutes.post('/login', validate(loginSchema), async c => {
@@ -57,6 +67,34 @@ authRoutes.post('/login', validate(loginSchema), async c => {
   if (user.status !== 'active') return c.json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'Account is suspended' } }, 403);
   await createSession(c, user.id);
   return c.json({ data: { user: publicUser(user) } });
+});
+
+// --- Sign in with Google ---
+
+// The browser needs the public client id to render the Google button; null means the feature is switched off.
+authRoutes.get('/config', c => c.json({ data: { googleClientId: loadEnv().GOOGLE_CLIENT_ID ?? null } }));
+
+authRoutes.post('/google', validate(z.object({ credential: z.string().min(20).max(4096) })), async c => {
+  const clientId = loadEnv().GOOGLE_CLIENT_ID;
+  if (!clientId) return c.json({ error: { code: 'GOOGLE_UNCONFIGURED', message: 'Sign in with Google is not available' } }, 503);
+  if (!await allowRateAttempt('google', clientIp(c), 20, 300)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+  const profile = await verifyGoogleCredential(c.req.valid('json').credential, clientId);
+  if (!profile) return c.json({ error: { code: 'INVALID_GOOGLE_TOKEN', message: 'Google sign-in could not be verified' } }, 401);
+  const db = getDb();
+  let user = await db.query.users.findFirst({ where: eq(users.email, profile.email) });
+  let created = false;
+  if (!user) {
+    // Nobody can sign in with this random password; the account is reached through Google (or "Lupa sandi").
+    const made = await createMember(c, { name: profile.name, email: profile.email, passwordHash: await Bun.password.hash(randomBytes(32).toString('base64url'), { algorithm: 'argon2id' as const }), phone: null, avatar: profile.picture });
+    user = made ?? await db.query.users.findFirst({ where: eq(users.email, profile.email) });
+    created = Boolean(made);
+  }
+  if (!user) return c.json({ error: { code: 'INVALID_GOOGLE_TOKEN', message: 'Google sign-in could not be verified' } }, 401);
+  if (user.status !== 'active') return c.json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'Account is suspended' } }, 403);
+  // Staff accounts keep password sign-in only.
+  if (user.role !== 'member') return c.json({ error: { code: 'GOOGLE_NOT_ALLOWED', message: 'Staff accounts must sign in with email and password' } }, 403);
+  await createSession(c, user.id);
+  return c.json({ data: { user: publicUser(user), created } }, created ? 201 : 200);
 });
 
 authRoutes.post('/logout', async c => {

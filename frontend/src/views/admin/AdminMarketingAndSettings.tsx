@@ -496,7 +496,7 @@ const BrandingManager: React.FC = () => {
       {draft.logoUrl && (
         <label className="flex items-start gap-2 text-xs text-[#304B47]">
           <input type="checkbox" className="mt-0.5" checked={draft.showText} onChange={e => setDraft({ ...draft, showText: e.target.checked })} />
-          <span><strong>Tampilkan tulisan “SimulasiTest” di samping logo</strong><br /><span className="text-[#687D78]">Matikan jika gambar logo sudah memuat nama. Saat aktif, logo juga dipakai sebagai ikon tab browser.</span></span>
+          <span><strong>Tampilkan tulisan “ZonaTest.id” di samping logo</strong><br /><span className="text-[#687D78]">Matikan jika gambar logo sudah memuat nama. Saat aktif, logo juga dipakai sebagai ikon tab browser.</span></span>
         </label>
       )}
 
@@ -619,7 +619,7 @@ const PaymentAccountsManager: React.FC = () => {
             </div>
             <label className="block space-y-1 text-xs font-bold text-[#304B47]">
               <span>{editing.value.type === 'bank' ? 'Nama Bank' : 'Nama Merchant QRIS'}</span>
-              <input required minLength={2} maxLength={128} value={editing.value.label} onChange={e => update({ label: e.target.value })} placeholder={editing.value.type === 'bank' ? 'BCA' : 'Simulasi Test'} className={inputClass} />
+              <input required minLength={2} maxLength={128} value={editing.value.label} onChange={e => update({ label: e.target.value })} placeholder={editing.value.type === 'bank' ? 'BCA' : 'ZonaTest.id'} className={inputClass} />
             </label>
             {editing.value.type === 'bank' && (
               <label className="block space-y-1 text-xs font-bold text-[#304B47]">
@@ -629,7 +629,7 @@ const PaymentAccountsManager: React.FC = () => {
             )}
             <label className="block space-y-1 text-xs font-bold text-[#304B47]">
               <span>Atas Nama</span>
-              <input required minLength={2} maxLength={255} value={editing.value.accountHolder} onChange={e => update({ accountHolder: e.target.value })} placeholder="PT Simulasi Test Indonesia" className={inputClass} />
+              <input required minLength={2} maxLength={255} value={editing.value.accountHolder} onChange={e => update({ accountHolder: e.target.value })} placeholder="PT ZonaTest Indonesia" className={inputClass} />
             </label>
             {editing.value.type === 'qris' && (
               <div className="space-y-1.5 text-xs">

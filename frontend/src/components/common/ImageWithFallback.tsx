@@ -9,7 +9,7 @@ interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElemen
 
 export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
-  alt = 'SimulasiTest',
+  alt = 'ZonaTest.id',
   fallbackCategory = 'default',
   fallbackText,
   className = '',

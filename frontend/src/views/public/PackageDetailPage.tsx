@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { appStore } from '../../services/store';
+import { appStore, isSignedIn } from '../../services/store';
 import { examClient } from '../../services/examClient';
 import { authClient } from '../../services/authClient';
 import { toast } from '../../services/toast';
@@ -59,7 +59,7 @@ export const PackageDetailPage: React.FC<PackageDetailPageProps> = ({
 
     // Check the server session before opening paid access.
     const session = await authClient.me().catch(() => null);
-    if (!session || !isMember) {
+    if (!session || !isSignedIn(session.data.user) || !isMember) {
       onOpenAuth('login', `public-package-detail`);
       return;
     }

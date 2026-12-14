@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { appStore } from '../../services/store';
-import { Menu, X, Coins, User } from 'lucide-react';
+import { appStore, isSignedIn } from '../../services/store';
+import { Menu, X, User } from 'lucide-react';
 import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 
 interface NavbarProps {
@@ -14,7 +14,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
   const [isScrolled, setIsScrolled] = useState(false);
   const state = appStore.getState();
   const currentUser = state.currentUser;
-  const isLoggedIn = currentUser.id !== 'anonymous';
+  const isLoggedIn = isSignedIn(currentUser);
   const isAdmin = isLoggedIn && currentUser.role !== 'member';
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
         <button
           onClick={() => onNavigate('public-home')}
           className="hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 flex items-center cursor-pointer"
-          aria-label="SimulasiTest Beranda"
+          aria-label="ZonaTest.id Beranda"
         >
           <SimulasiTestLogo variant="light" size="md" />
         </button>
@@ -91,15 +91,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
         {/* Zone 3: Actions */}
         <div className="flex items-center gap-2 shrink-0">
           {isLoggedIn ? (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => onNavigate(isAdmin ? 'admin-dashboard' : 'member-dashboard')}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-[#0F9E9A] bg-white hover:bg-[#F8FAF9] rounded-lg transition-all duration-200 shadow-xs hover:shadow-md whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>{isAdmin ? 'Panel Admin' : 'Login'}</span>
-              </button>
-            </div>
+            <button
+              onClick={() => onNavigate(isAdmin ? 'admin-dashboard' : 'member-dashboard')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-[#0F9E9A] bg-white hover:bg-[#F8FAF9] rounded-lg transition-all duration-200 shadow-xs hover:shadow-md whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Masuk</span>
+            </button>
           ) : (
             <div className="flex items-center gap-1.5 max-[359px]:hidden">
               <button
@@ -159,7 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
               }}
               className="w-full text-left px-3 py-2 text-xs text-[#C2F0EB] hover:text-white"
             >
-              Tentang SimulasiTest
+              Tentang ZonaTest.id
             </button>
             <button
               onClick={() => {

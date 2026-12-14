@@ -1,10 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { appStore } from '../../services/store';
 import { authClient } from '../../services/authClient';
 import { ApiError } from '../../services/apiClient';
 import { toast } from '../../services/toast';
-import { X, UserCheck, Shield, CheckCircle2, ArrowRight } from 'lucide-react';
+import { X, CheckCircle2, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
+import type { UserProfile } from '../../types';
+
+type GoogleId = {
+  initialize: (config: { client_id: string; callback: (response: { credential?: string }) => void; ux_mode?: 'popup' }) => void;
+  renderButton: (element: HTMLElement, options: Record<string, string | number>) => void;
+};
+declare global { interface Window { google?: { accounts: { id: GoogleId } } } }
+
+let googleScript: Promise<void> | null = null;
+const loadGoogleScript = () => googleScript ??= new Promise<void>((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client'; script.async = true;
+  script.onload = () => resolve();
+  script.onerror = () => { googleScript = null; script.remove(); reject(new Error('Google script failed to load')); };
+  document.head.appendChild(script);
+});
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,17 +42,59 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const googleButton = useRef<HTMLDivElement>(null);
+  // The Google callback is registered once, so it reads the latest props through this ref.
+  const finishLogin = useRef<(user: UserProfile, created: boolean) => void>(() => undefined);
+
+  const completeLogin = (user: UserProfile, created: boolean) => {
+    appStore.setAuthenticatedUser(user);
+    toast.success(created ? `Pendaftaran berhasil, selamat datang ${user.name}!` : `Berhasil masuk, selamat datang ${user.name}!`);
+    setStatusMessage(created ? `Pendaftaran berhasil! Saldo awal ${user.points} poin.` : 'Berhasil masuk!');
+    setTimeout(() => {
+      onSuccess(user.role === 'member' ? (redirectView || 'member-dashboard') : 'admin-dashboard');
+      onClose();
+    }, 400);
+  };
+  finishLogin.current = completeLogin;
+
+  // "Masuk dengan Google" appears only when the server has a Google client id configured.
+  useEffect(() => {
+    if (!isOpen || googleClientId) return;
+    let cancelled = false;
+    authClient.config().then(({ data }) => { if (!cancelled) setGoogleClientId(data.googleClientId); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isOpen, googleClientId]);
+
+  const showGoogle = Boolean(googleClientId) && tab !== 'forgot';
+  useEffect(() => {
+    if (!isOpen || !googleClientId || !showGoogle) return;
+    let cancelled = false;
+    loadGoogleScript().then(() => {
+      const google = window.google?.accounts.id, target = googleButton.current;
+      if (cancelled || !google || !target) return;
+      google.initialize({
+        client_id: googleClientId,
+        callback: async ({ credential }) => {
+          if (!credential) return;
+          try {
+            const response = await authClient.google(credential);
+            finishLogin.current(response.data.user, response.data.created);
+          } catch (error) {
+            setStatusMessage(error instanceof ApiError
+              ? (error.code === 'GOOGLE_NOT_ALLOWED' ? 'Akun staf harus masuk memakai email dan kata sandi.' : error.code === 'RATE_LIMITED' ? 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.' : error.message)
+              : 'Koneksi ke server gagal. Silakan coba lagi.');
+          }
+        },
+      });
+      google.renderButton(target, { type: 'standard', theme: 'outline', size: 'large', text: tab === 'register' ? 'signup_with' : 'signin_with', shape: 'pill', logo_alignment: 'left', width: 300, locale: 'id' });
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isOpen, googleClientId, showGoogle, tab]);
 
   if (!isOpen) return null;
-
-  const handleDemoMemberLogin = () => {
-    setTab('login'); setStatusMessage('Masuk menggunakan akun member Anda.');
-  };
-
-  const handleDemoAdminLogin = () => {
-    setTab('login'); setStatusMessage('Masuk menggunakan akun admin yang memiliki izin.');
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,13 +113,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const { data } = tab === 'register'
         ? await authClient.register({ name, email, password, phone })
         : await authClient.login({ email, password });
-      appStore.setAuthenticatedUser(data.user);
-      toast.success(tab === 'register' ? `Pendaftaran berhasil, selamat datang ${data.user.name}!` : `Berhasil masuk, selamat datang ${data.user.name}!`);
-      setStatusMessage(tab === 'register' ? `Pendaftaran berhasil! Saldo awal ${data.user.points} poin.` : 'Berhasil masuk!');
-      setTimeout(() => {
-        onSuccess(data.user.role === 'member' ? (redirectView || 'member-dashboard') : 'admin-dashboard');
-        onClose();
-      }, 400);
+      completeLogin(data.user, tab === 'register');
     } catch (error) {
       setStatusMessage(error instanceof ApiError ? error.message : 'Koneksi ke server gagal. Silakan coba lagi.');
     }
@@ -90,32 +142,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           >
             <X className="w-4 h-4" />
           </button>
-        </div>
-
-        {/* 1-Click Fast Demo Logins */}
-        <div className="mt-3 p-3 rounded-xl bg-[#F8FAF9] border border-[#E3ECE7]">
-          <p className="text-[11px] font-bold text-[#304B47] mb-1.5">Pilih Area Akun:</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleDemoMemberLogin}
-              className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white text-[#0F9E9A] hover:bg-[#E5F5ED] border border-[#A8DDD5] text-xs font-bold transition-all shadow-xs"
-            >
-              <UserCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>Member</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDemoAdminLogin}
-              className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white text-[#DD6B20] hover:bg-[#FFE5D6] border border-[#FBD38D] text-xs font-bold transition-all shadow-xs"
-            >
-              <Shield className="w-3.5 h-3.5 shrink-0" />
-              <span>Admin</span>
-            </button>
-          </div>
-          <p className="text-[10px] text-[#687D78] mt-1.5 text-center">
-            Masuk dengan akun sesuai izin akses Anda.
-          </p>
         </div>
 
         {/* Tab Header */}
@@ -175,6 +201,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nama@email.com"
+              autoComplete="email"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#E3ECE7] text-sm text-[#304B47] focus:outline-none focus:border-[#0F9E9A] focus:ring-1 focus:ring-[#0F9E9A]"
             />
           </div>
@@ -210,14 +237,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </button>
                 )}
               </div>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E3ECE7] text-sm text-[#304B47] focus:outline-none focus:border-[#0F9E9A] focus:ring-1 focus:ring-[#0F9E9A]"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  autoComplete={tab === 'register' ? 'new-password' : 'current-password'}
+                  className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-[#E3ECE7] text-sm text-[#304B47] focus:outline-none focus:border-[#0F9E9A] focus:ring-1 focus:ring-[#0F9E9A]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(v => !v)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-[#687D78] hover:text-[#0F9E9A] transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
           )}
 
@@ -231,6 +270,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+
+        {showGoogle && (
+          <div className="mt-4">
+            <div className="flex items-center gap-3 text-[11px] text-[#687D78]">
+              <span className="h-px flex-1 bg-[#E3ECE7]" />
+              <span>atau</span>
+              <span className="h-px flex-1 bg-[#E3ECE7]" />
+            </div>
+            <div ref={googleButton} className="mt-3 flex justify-center min-h-[44px]" />
+          </div>
+        )}
 
         {tab === 'forgot' && (
           <div className="mt-3 text-center">

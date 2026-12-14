@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { appStore } from '../../services/store';
+import { appStore, isSignedIn } from '../../services/store';
 import { 
   Coins, 
   Clock, 
@@ -217,7 +217,7 @@ export const PointsPricingPage: React.FC<PointsPricingPageProps> = ({ onNavigate
 
             <div className="pt-3 mt-2.5 border-t border-[#E3ECE7]">
               <button
-                onClick={() => state.currentUser.id !== 'anonymous' && !state.currentUser.email.endsWith('@local.invalid') ? onNavigate('member-topup') : onOpenAuth('register', 'member-topup')}
+                onClick={() => isSignedIn(state.currentUser) ? onNavigate('member-topup') : onOpenAuth('register', 'member-topup')}
                 className={`w-full py-2 rounded-lg font-bold text-xs transition-all duration-200 min-h-[36px] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer ${
                   plan.isPopular
                     ? 'bg-[#0F9E9A] hover:bg-[#0C807D] text-white shadow-xs hover:shadow-sm'

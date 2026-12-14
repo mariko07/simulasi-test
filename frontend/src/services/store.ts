@@ -21,6 +21,11 @@ export interface AppState {
   lastSavedAt: string;
 }
 
+// A free-tryout visitor gets a guest session (email ending in @local.invalid). Guests are not signed in:
+// they see the public login/register buttons and cannot open the member or admin area.
+export const isGuestEmail = (email: string) => email.endsWith('@local.invalid');
+export const isSignedIn = (user: UserProfile) => user.id !== 'anonymous' && !isGuestEmail(user.email);
+
 const anonymous: UserProfile = { id: 'anonymous', name: 'Pengunjung', email: '', role: 'member', points: 0, status: 'active', registeredAt: '' };
 
 class Store {

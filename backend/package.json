@@ -21,6 +21,7 @@
     "@hono/zod-validator": "^0.7.0",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.10.0",
+    "jose": "^6.3.1",
     "mysql2": "^3.15.0",
     "nodemailer": "^10.6.6",
     "pdf-parse": "^2.4.5",

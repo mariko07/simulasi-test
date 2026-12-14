@@ -23,10 +23,11 @@ import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 interface MemberLayoutProps {
   currentView: string;
   onNavigate: (view: string, param?: string) => void;
+  onLogout: () => void;
   children: React.ReactNode;
 }
 
-export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavigate, children }) => {
+export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavigate, onLogout, children }) => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const state = appStore.getState();
   const currentUser = state.currentUser;
@@ -58,7 +59,7 @@ export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavig
           <button
             onClick={() => onNavigate('public-home')}
             className="hover:opacity-90 transition-opacity cursor-pointer text-left"
-            aria-label="SimulasiTest Beranda"
+            aria-label="ZonaTest.id Beranda"
           >
             <SimulasiTestLogo variant="light" size="md" />
           </button>
@@ -113,6 +114,13 @@ export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavig
               <ExternalLink className="w-3.5 h-3.5 text-[#C2F0EB]" />
               <span>Lihat Halaman Publik</span>
             </span>
+          </button>
+          <button
+            onClick={onLogout}
+            className="w-full py-2.5 px-3 rounded-xl text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center gap-2 transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Keluar</span>
           </button>
         </div>
       </aside>
@@ -234,7 +242,17 @@ export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavig
               </nav>
             </div>
 
-            <div className="pt-4 border-t border-white/15">
+            <div className="pt-4 border-t border-white/15 space-y-2">
+              <button
+                onClick={() => {
+                  setMobileDrawerOpen(false);
+                  onLogout();
+                }}
+                className="w-full py-2.5 rounded-xl bg-white/10 border border-white/20 text-xs font-bold text-white hover:bg-white/20 flex items-center justify-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Keluar</span>
+              </button>
               <button
                 onClick={() => {
                   setMobileDrawerOpen(false);

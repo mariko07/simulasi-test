@@ -21,6 +21,9 @@ const schema = z.object({
   SMTP_SECURE: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
+  // OAuth client id of the "Masuk dengan Google" button (Google Cloud Console > Credentials > Web application).
+  // Empty hides the button.
+  GOOGLE_CLIENT_ID: z.string().trim().optional().transform(value => value || undefined),
   MAIL_FROM: z.string().default('Simulasi Test <no-reply@localhost>'),
 });
 

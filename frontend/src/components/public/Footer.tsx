@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShieldCheck, Mail, Phone, MapPin, ExternalLink } from 'lucide-react';
 import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
+import { appStore, isSignedIn } from '../../services/store';
 
 interface FooterProps {
   onNavigate: (view: string) => void;
@@ -169,10 +170,14 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
               </li>
               <li>
                 <button
-                  onClick={() => onOpenAuth('login')}
+                  onClick={() => {
+                    const user = appStore.getState().currentUser;
+                    if (isSignedIn(user)) onNavigate(user.role === 'member' ? 'member-dashboard' : 'admin-dashboard');
+                    else onOpenAuth('login');
+                  }}
                   className="text-[#E6F7F6] hover:text-white transition-colors flex items-center gap-1"
                 >
-                  <span>Masuk Akun</span>
+                  <span>{isSignedIn(appStore.getState().currentUser) ? 'Dashboard Saya' : 'Masuk Akun'}</span>
                   <ExternalLink className="w-3 h-3 text-[#FFF1C9]" />
                 </button>
               </li>
@@ -182,9 +187,9 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
 
         {/* Bottom Bar: Copyright & Transparency Disclaimer */}
         <div className="pt-4 border-t border-white/20 flex flex-col md:flex-row items-center justify-between gap-2.5 text-[11px] text-[#C2F0EB]">
-          <p>© {new Date().getFullYear()} SimulasiTest. Hak Cipta Dilindungi.</p>
+          <p>© {new Date().getFullYear()} ZonaTest.id. Hak Cipta Dilindungi.</p>
           <p className="text-center md:text-right text-[10px] max-w-xl text-[#C2F0EB]/90">
-            SimulasiTest adalah platform latihan CBT independen dan bukan bagian dari panitia seleksi resmi instansi pemerintah atau lembaga penerimaan manapun.
+            ZonaTest.id adalah platform latihan CBT independen dan bukan bagian dari panitia seleksi resmi instansi pemerintah atau lembaga penerimaan manapun.
           </p>
         </div>
       </div>

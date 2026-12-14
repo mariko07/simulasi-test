@@ -19,7 +19,8 @@ import {
   MessageSquare,
   HelpCircle,
   TrendingUp,
-  RotateCcw
+  RotateCcw,
+  LogOut
 } from 'lucide-react';
 import { SimulasiTestLogo } from '../common/SimulasiTestLogo';
 
@@ -27,10 +28,11 @@ interface AdminLayoutProps {
   currentView: string;
   onNavigate: (view: string, param?: string) => void;
   onRequestAuth: (view: string) => void;
+  onLogout: () => void;
   children: React.ReactNode;
 }
 
-export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigate, onRequestAuth, children }) => {
+export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigate, onRequestAuth, onLogout, children }) => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const state = appStore.getState();
   const currentUser = state.currentUser;
@@ -129,6 +131,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
             <ExternalLink className="w-3.5 h-3.5" />
             <span>Ke Halaman Publik</span>
           </button>
+          <button
+            onClick={onLogout}
+            className="w-full py-2 px-3 rounded-xl text-xs font-bold text-[#C53030] hover:bg-[#FFF5F5] transition-colors flex items-center justify-center gap-1.5"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Keluar</span>
+          </button>
         </div>
       </aside>
 
@@ -163,6 +172,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
               className="px-3 py-1.5 rounded-xl bg-[#F8FAF9] hover:bg-[#E5F5ED] border border-[#E3ECE7] text-xs font-bold text-[#304B47] transition-colors"
             >
               Beralih ke Member
+            </button>
+            <button
+              onClick={onLogout}
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFF5F5] border border-[#E3ECE7] text-xs font-bold text-[#C53030] transition-colors flex items-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>
         </header>
@@ -207,6 +223,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
                   );
                 })}
               </nav>
+            </div>
+
+            <div className="pt-4 border-t border-[#E3ECE7]">
+              <button
+                onClick={() => {
+                  setMobileDrawerOpen(false);
+                  onLogout();
+                }}
+                className="w-full py-2.5 rounded-xl text-xs font-bold text-[#C53030] border border-[#FED7D7] hover:bg-[#FFF5F5] flex items-center justify-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Keluar</span>
+              </button>
             </div>
           </div>
         </div>

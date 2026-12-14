@@ -27,7 +27,7 @@ Semua path di bawah menggunakan prefiks `/api/v1`. Response sukses berbentuk `{ 
 | Kelompok | Endpoint |
 | --- | --- |
 | Kesehatan | `GET /health`, `GET /ready` |
-| Auth | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/guest`, `/auth/password/forgot`, `/auth/password/reset`; `GET /auth/me` |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/google`, `/auth/logout`, `/auth/guest`, `/auth/password/forgot`, `/auth/password/reset`; `GET /auth/me`, `/auth/config` |
 | Publik | `GET /categories`, `/packages`, `/articles`, `/top-up-plans`; `POST /leads` |
 | Admin master | `/admin/master/categories`, `/admin/master/subcategories/:id`, `/admin/questions`, `/admin/questions/import/preview`, `/admin/questions/import/confirm`, `/admin/packages` |
 | Ujian | `POST /exam/attempts`, `GET /exam/attempts`, `/exam/attempts/active`, `/exam/attempts/:id`, `PUT /exam/attempts/:id/answers/:questionId`, `/exam/attempts/:id/flags/:questionId`, `POST /exam/attempts/:id/submit`, `/exam/packages/:id/purchase` |
@@ -40,4 +40,4 @@ Mutasi yang memakai cookie sesi wajib mengirim `Origin` yang sama dengan `FRONTE
 
 Panduan deploy ke VPS (Nginx, systemd, HTTPS, akun admin production, backup) ada di [docs/deploy.md](docs/deploy.md).
 
-Top up poin memakai pembayaran manual: super admin mengatur rekening bank dan gambar QRIS di menu Pengaturan; member membuat order, mentransfer nominal harga + kode unik 3 digit, lalu mengunggah bukti; admin (role `finance` atau `super_admin`) mencocokkan mutasi dan menyetujui atau menolak di menu Transaksi. Poin masuk saat disetujui. Order tanpa bukti kedaluwarsa setelah 24 jam. Bukti transfer bersifat privat (hanya pemilik dan admin). Lupa sandi mengirim tautan reset lewat SMTP (`SMTP_*` di env); tanpa SMTP di lokal, tautan dicetak ke console backend. Lihat [audit akhir](docs/final-audit.md) untuk hasil pengujian, batasan, dan syarat menuju production; audit tahap sebelumnya tetap tersedia di `docs/`.
+Top up poin memakai pembayaran manual: super admin mengatur rekening bank dan gambar QRIS di menu Pengaturan; member membuat order, mentransfer nominal harga + kode unik 3 digit, lalu mengunggah bukti; admin (role `finance` atau `super_admin`) mencocokkan mutasi dan menyetujui atau menolak di menu Transaksi. Poin masuk saat disetujui. Order tanpa bukti kedaluwarsa setelah 24 jam. Bukti transfer bersifat privat (hanya pemilik dan admin). Tombol "Masuk dengan Google" aktif bila `GOOGLE_CLIENT_ID` diisi di env backend (hanya untuk akun member; akun staf tetap memakai email dan kata sandi). Lupa sandi mengirim tautan reset lewat SMTP (`SMTP_*` di env); tanpa SMTP di lokal, tautan dicetak ke console backend. Lihat [audit akhir](docs/final-audit.md) untuk hasil pengujian, batasan, dan syarat menuju production; audit tahap sebelumnya tetap tersedia di `docs/`.
