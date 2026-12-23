@@ -4,14 +4,17 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getRedis } from '../../cache/client';
 import { getDb } from '../../db/client';
-import { categories, questions } from '../../db/schema';
+import { categories, questions, subcategories } from '../../db/schema';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/middleware';
 import { questionHash, questionInput, toQuestion } from './model';
 import { extractPdfText, parseQuestionText, type ImportRow } from './pdf-parser';
 import { allowRateAttempt } from '../auth/rate-limit';
 
-type Draft = { userId: string; categoryId: string; rows: ImportRow[] };
+type Draft = { userId: string; categoryId: string; subcategoryId: string | null; rows: ImportRow[] };
 const draftKey = (id: string) => `question-import:${id}`;
+const belongsTo = async (subcategoryId: string, categoryId: string) =>
+  (await getDb().query.subcategories.findFirst({ where: eq(subcategories.id, subcategoryId) }))?.categoryId === categoryId;
+const invalidSubcategory = { error: { code: 'INVALID_SUBCATEGORY', message: 'Subkategori tidak ditemukan pada kategori ini' } };
 export const importRoutes = new Hono<AuthEnv>();
 importRoutes.use('*', requireAuth, requirePermission('questions:write'));
 
@@ -20,17 +23,19 @@ importRoutes.post('/preview', async c => {
   const form = await c.req.formData();
   const file = form.get('file');
   const categoryId = String(form.get('categoryId') || '');
+  const subcategoryId = String(form.get('subcategoryId') || '') || null;
   const section = String(form.get('section') || 'Umum').trim();
   const subTopic = String(form.get('subTopic') || 'Import PDF').trim();
   if (!(file instanceof File) || file.size > 5 * 1024 * 1024 || file.size < 8 || section.length > 128 || subTopic.length > 255) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'PDF must be 5 MB or less and metadata must be valid' } }, 400);
   if (!await getDb().query.categories.findFirst({ where: eq(categories.id, categoryId) })) return c.json({ error: { code: 'INVALID_CATEGORY', message: 'Category not found' } }, 400);
+  if (subcategoryId && !await belongsTo(subcategoryId, categoryId)) return c.json(invalidSubcategory, 400);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') return c.json({ error: { code: 'INVALID_PDF', message: 'File is not a PDF' } }, 400);
   let text: string;
   try { text = await extractPdfText(bytes); }
   catch { return c.json({ error: { code: 'INVALID_PDF', message: 'PDF cannot be read' } }, 422); }
   if (!text.trim()) return c.json({ error: { code: 'NO_TEXT', message: 'PDF has no extractable text; OCR is required' } }, 422);
-  const rows = parseQuestionText(text, categoryId, section, subTopic);
+  const rows = parseQuestionText(text, categoryId, section, subTopic).map(row => ({ ...row, question: { ...row.question, subcategoryId } }));
   if (!rows.length) return c.json({ error: { code: 'NO_QUESTIONS', message: 'No numbered questions found' } }, 422);
   if (rows.length > 200) return c.json({ error: { code: 'TOO_MANY_QUESTIONS', message: 'Maximum 200 questions per import' } }, 400);
   const existing = await getDb().select({ id: questions.id, sourceHash: questions.sourceHash, body: questions.body }).from(questions).where(eq(questions.categoryId, categoryId));
@@ -44,7 +49,7 @@ importRoutes.post('/preview', async c => {
     else seen.set(hash, `baris ${row.row}`);
   }
   const draftId = crypto.randomUUID();
-  const draft: Draft = { userId: c.get('authUser').id, categoryId, rows };
+  const draft: Draft = { userId: c.get('authUser').id, categoryId, subcategoryId, rows };
   await (await getRedis()).set(draftKey(draftId), JSON.stringify(draft), { EX: 1800 });
   return c.json({ data: { draftId, rows, summary: { total: rows.length, valid: rows.filter(row => !row.issues.length).length, failed: rows.filter(row => row.issues.length).length } } });
 });
@@ -61,6 +66,8 @@ importRoutes.post('/confirm', zValidator('json', confirmation, (result, c) => {
   if (draft.userId !== c.get('authUser').id) return c.json({ error: { code: 'FORBIDDEN', message: 'Import belongs to another user' } }, 403);
   const allowedRows = new Set(draft.rows.map(row => row.row));
   if (input.rows.some(row => !allowedRows.has(row.row)) || new Set(input.rows.map(row => row.row)).size !== input.rows.length) return c.json({ error: { code: 'INVALID_ROWS', message: 'Rows do not match preview' } }, 400);
+  // The subcategory may have been removed since the preview.
+  if (draft.subcategoryId && !await belongsTo(draft.subcategoryId, draft.categoryId)) return c.json(invalidSubcategory, 409);
   const saved: ReturnType<typeof toQuestion>[] = [];
   const failed: { row: number; reason: string }[] = [];
   const existing = await getDb().select({ sourceHash: questions.sourceHash, body: questions.body }).from(questions).where(eq(questions.categoryId, draft.categoryId));
@@ -69,7 +76,7 @@ importRoutes.post('/confirm', zValidator('json', confirmation, (result, c) => {
     if (!row.included) continue;
     const parsed = questionInput.safeParse(row.question);
     if (!parsed.success) { failed.push({ row: row.row, reason: parsed.error.issues.map(issue => issue.message).join('; ') }); continue; }
-    const question = { ...parsed.data, categoryId: draft.categoryId, status: 'draft' as const };
+    const question = { ...parsed.data, categoryId: draft.categoryId, subcategoryId: draft.subcategoryId, status: 'draft' as const };
     const hash = questionHash(draft.categoryId, question.text, question);
     if (hashes.has(hash)) { failed.push({ row: row.row, reason: 'Duplikat soal' }); continue; }
     const id = crypto.randomUUID();

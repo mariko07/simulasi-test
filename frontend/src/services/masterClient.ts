@@ -26,10 +26,11 @@ export const questionClient = {
 };
 
 export const importClient = {
-  preview: async (file: File, categoryId: string, section: string, subTopic: string) => {
+  preview: async (file: File, categoryId: string, subcategoryId: string, section: string, subTopic: string) => {
     const form = new FormData();
     form.set('file', file);
     form.set('categoryId', categoryId);
+    form.set('subcategoryId', subcategoryId);
     form.set('section', section);
     form.set('subTopic', subTopic);
     return (await apiRequest<{ data: ImportPreview }>('/admin/questions/import/preview', { method: 'POST', body: form })).data;

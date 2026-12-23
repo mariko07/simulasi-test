@@ -37,6 +37,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [subcategoryFilter, setSubcategoryFilter] = useState<string>('all');
 
   // Question editing modal
   const [editingQuestion, setEditingQuestion] = useState<Partial<Question> | null>(null);
@@ -47,7 +48,12 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
     setQuestions(rows);
     appStore.setQuestions(rows);
   };
-  useEffect(() => { void loadQuestions().catch(cause => setError(cause instanceof Error ? cause.message : 'Gagal memuat bank soal')); void masterClient.adminCategories().then(data => setSubcategories(data.subcategories)).catch(() => {}); }, []);
+  const loadMaster = () => masterClient.adminCategories()
+    .then(data => { appStore.setCategories(data.categories); setSubcategories([...data.subcategories].sort((a, b) => a.position - b.position)); })
+    .catch(cause => setError(cause instanceof Error ? cause.message : 'Gagal memuat kategori'));
+  const subcategoryName = (id?: string | null) => subcategories.find(item => item.id === id)?.name;
+  const categoryName = (id: string) => state.categories.find(item => item.id === id)?.name;
+  useEffect(() => { void loadQuestions().catch(cause => setError(cause instanceof Error ? cause.message : 'Gagal memuat bank soal')); void loadMaster(); }, []);
 
   const filteredQuestions = questions.filter(q => {
     const matchSearch = q.text.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -55,12 +61,14 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
                         q.section.toLowerCase().includes(searchTerm.toLowerCase());
     const matchCat = categoryFilter === 'all' || q.categoryId === categoryFilter;
     const matchStat = statusFilter === 'all' || q.status === statusFilter;
-    return matchSearch && matchCat && matchStat;
+    const matchSub = subcategoryFilter === 'all' || (subcategoryFilter === 'none' ? !q.subcategoryId : q.subcategoryId === subcategoryFilter);
+    return matchSearch && matchCat && matchStat && matchSub;
   });
 
   const handleOpenAdd = () => {
     setEditingQuestion({
-      categoryId: 'asn',
+      categoryId: (state.categories.find(category => category.id === categoryFilter) ?? state.categories[0])?.id ?? '',
+      subcategoryId: null,
       section: 'TWK',
       subTopic: 'Wawasan Kebangsaan Baru',
       text: '',
@@ -83,11 +91,12 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
   const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingQuestion || !editingQuestion.text) return;
+    if (!editingQuestion.categoryId) { const message = 'Pilih kategori terlebih dahulu. Buat lewat Kelola Kategori jika belum ada.'; setError(message); toast.error(message); return; }
     const emptyOption = (editingQuestion.options || []).find(option => !option.text?.trim() && !option.imageUrl);
     if (emptyOption || (editingQuestion.options || []).length < 5) { const message = `Pilihan ${emptyOption?.id ?? 'A-E'} harus berisi teks atau gambar`; setError(message); toast.error(message); return; }
     try {
       const input = {
-        categoryId: editingQuestion.categoryId || 'asn', subcategoryId: editingQuestion.subcategoryId || null,
+        categoryId: editingQuestion.categoryId, subcategoryId: editingQuestion.subcategoryId || null,
         section: editingQuestion.section || '', subTopic: editingQuestion.subTopic || '', text: editingQuestion.text,
         imageUrl: editingQuestion.imageUrl || null,
         options: editingQuestion.options || [], correctOptionId: editingQuestion.correctOptionId || 'A',
@@ -140,7 +149,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-white border border-[#E3ECE7] grid grid-cols-1 sm:grid-cols-12 gap-3">
-        <div className="sm:col-span-6 relative">
+        <div className="sm:col-span-3 relative">
           <Search className="w-4 h-4 text-[#687D78] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -154,11 +163,24 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
         <div className="sm:col-span-3">
           <select
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => { setCategoryFilter(e.target.value); setSubcategoryFilter('all'); }}
             className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] bg-white focus:outline-none focus:border-[#0F9E9A]"
           >
             <option value="all">Semua Kategori</option>
             {state.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
+        </div>
+
+        <div className="sm:col-span-3">
+          <select
+            aria-label="Filter subkategori"
+            value={subcategoryFilter}
+            onChange={(e) => setSubcategoryFilter(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] bg-white focus:outline-none focus:border-[#0F9E9A]"
+          >
+            <option value="all">Semua Subkategori</option>
+            <option value="none">Tanpa subkategori</option>
+            {subcategories.filter(item => categoryFilter === 'all' || item.categoryId === categoryFilter).map(item => <option key={item.id} value={item.id}>{categoryFilter === 'all' ? `${categoryName(item.categoryId)} / ${item.name}` : item.name}</option>)}
           </select>
         </div>
 
@@ -186,7 +208,8 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
               <tr>
                 <th className="p-4 w-12">No</th>
                 <th className="p-4">Teks Butir Soal</th>
-                <th className="p-4">Subtes & Topik</th>
+                <th className="p-4">Subkategori</th>
+                <th className="p-4">Subtes / Bagian & Topik</th>
                 <th className="p-4">Kunci</th>
                 <th className="p-4">Bobot Skor</th>
                 <th className="p-4">Versi</th>
@@ -197,7 +220,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
             <tbody className="divide-y divide-[#E3ECE7]">
               {filteredQuestions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-[#687D78]">
+                  <td colSpan={9} className="p-8 text-center text-[#687D78]">
                     Tidak ada butir soal yang sesuai dengan filter.
                   </td>
                 </tr>
@@ -207,6 +230,10 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
                     <td className="p-4 font-mono text-[#687D78]">{idx + 1}</td>
                     <td className="p-4 max-w-sm">
                       <p className="font-semibold text-[#304B47] line-clamp-2">{q.text}</p>
+                    </td>
+                    <td className="p-4">
+                      <span className="font-bold text-[#304B47] block">{subcategoryName(q.subcategoryId) ?? '-'}</span>
+                      <span className="text-[11px] text-[#687D78]">{categoryName(q.categoryId)}</span>
                     </td>
                     <td className="p-4">
                       <span className="font-bold text-[#0F9E9A] block">{q.section}</span>
@@ -295,9 +322,10 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
                     <label className="block font-bold text-[#304B47] mb-1">Kategori</label>
                     <select
                       value={editingQuestion.categoryId}
-                      onChange={(e) => setEditingQuestion({ ...editingQuestion, categoryId: e.target.value as CategoryId })}
+                      onChange={(e) => setEditingQuestion({ ...editingQuestion, categoryId: e.target.value as CategoryId, subcategoryId: null })}
                       className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]"
                     >
+                      {!editingQuestion.categoryId && <option value="">Pilih kategori</option>}
                       {state.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
                     </select>
                   </div>
@@ -504,7 +532,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
           </div>
         </div>
       )}
-      {showMaster && <MasterDataModal onClose={() => { setShowMaster(false); void masterClient.adminCategories().then(data => setSubcategories(data.subcategories)); }} />}
+      {showMaster && <MasterDataModal onClose={() => { setShowMaster(false); void loadMaster(); }} />}
     </div>
   );
 };

@@ -92,7 +92,10 @@ run('CRUD master data, question bank, PDF preview/correction/confirm, and author
     lines.forEach((line, index) => page.drawText(line, { x: 40, y: 780 - index * 23, size: 10, font }));
     const form = new FormData();
     form.set('file', new File([await pdf.save()], 'questions.pdf', { type: 'application/pdf' }));
-    form.set('categoryId', categoryId); form.set('section', 'TWK'); form.set('subTopic', 'Integrasi');
+    form.set('categoryId', categoryId); form.set('subcategoryId', crypto.randomUUID()); form.set('section', 'TWK');
+    const badSub = await app.request('/api/v1/admin/questions/import/preview', { method: 'POST', headers: { Cookie: admin, Origin: 'http://localhost:3000' }, body: form });
+    expect(badSub.status).toBe(400);
+    form.set('subcategoryId', subId); form.set('subTopic', 'Integrasi');
     const preview = await app.request('/api/v1/admin/questions/import/preview', { method: 'POST', headers: { Cookie: admin, Origin: 'http://localhost:3000' }, body: form });
     expect(preview.status).toBe(200);
     const draft = (await preview.json() as { data: { draftId: string; rows: { row: number; question: Record<string, unknown>; issues: string[]; duplicateId?: string }[] } }).data;
@@ -107,6 +110,13 @@ run('CRUD master data, question bank, PDF preview/correction/confirm, and author
     expect(confirmed.status).toBe(200);
     const result = (await confirmed.json() as { data: { savedCount: number; failedCount: number; failed: { reason: string }[] } }).data;
     expect(result.savedCount).toBe(2);
+    const imported = await getDb().select().from(questions).where(eq(questions.categoryId, categoryId));
+    expect(imported.filter(row => row.status === 'draft' && row.body.includes('PDF')).map(row => row.subcategoryId)).toEqual([subId]);
+    expect(imported.filter(row => row.body.includes('koreksi')).map(row => row.subcategoryId)).toEqual([subId]);
+    // Regression: manual entry must use a real category id, with and without a subcategory.
+    const wrongCategory = await app.request('/api/v1/admin/questions', json('POST', { ...questionInput, categoryId: 'tidak-ada', subcategoryId: null }, admin));
+    expect(wrongCategory.status).toBe(400);
+    expect((await wrongCategory.json() as { error: { message: string } }).error.message).toBe('Category not found');
     expect(result.failedCount).toBe(1);
     expect(result.failed[0].reason).toContain('Duplikat');
     const replay = await app.request('/api/v1/admin/questions/import/confirm', json('POST', { draftId: draft.draftId, confirm: true, rows: corrected }, admin));
