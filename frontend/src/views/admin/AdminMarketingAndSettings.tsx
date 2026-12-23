@@ -3,6 +3,7 @@ import { appStore } from '../../services/store';
 import { businessClient, type PaymentAccountInput } from '../../services/businessClient';
 import { assetUrl } from '../../services/apiClient';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { ArticleImageField } from '../../components/admin/ArticleImageField';
 import { toast } from '../../services/toast';
 import { Article, LeadPartner, SupportTicket, type PaymentAccount } from '../../types';
 import { 
@@ -181,15 +182,7 @@ export const AdminCMSArticles: React.FC<AdminViewsProps> = () => {
                 />
               </div>
 
-              <div>
-                <label className="block font-bold text-[#304B47] mb-1">URL Gambar Header</label>
-                <input
-                  type="text"
-                  value={editingArticle.imageUrl}
-                  onChange={(e) => setEditingArticle({ ...editingArticle, imageUrl: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7]"
-                />
-              </div>
+              <ArticleImageField value={editingArticle.imageUrl || ''} onChange={imageUrl => setEditingArticle(current => current && { ...current, imageUrl })} />
 
               <div className="pt-3 border-t border-[#E3ECE7] flex justify-end gap-2">
                 <button

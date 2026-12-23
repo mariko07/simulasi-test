@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../../db/client';
-import { categories, questions, subcategories } from '../../db/schema';
+import { categories, packageQuestions, questions, subcategories } from '../../db/schema';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/middleware';
 import { hasPermission } from '../auth/permissions';
 import { questionHash, questionInput, toQuestion } from './model';
@@ -47,6 +47,44 @@ questionRoutes.post('/', validateQuestion, async c => {
   const id = crypto.randomUUID();
   await getDb().insert(questions).values({ id, categoryId: input.categoryId, subcategoryId: input.subcategoryId, section: input.section, subTopic: input.subTopic, body: input.text, imageUrl: input.imageUrl, options: input.options, sourceHash: hash, correctOptionId: input.correctOptionId, explanation: input.explanation, pointsCorrect: input.options.find(option => option.id === input.correctOptionId)?.weight ?? input.pointsCorrect, pointsWrong: input.pointsWrong, status: input.status, reviewerNotes: input.reviewerNotes, version: 1, updatedAt: new Date() });
   return c.json({ data: toQuestion((await getDb().query.questions.findFirst({ where: eq(questions.id, id) }))!) }, 201);
+});
+const approval = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(5000) });
+// Bulk review: only drafts change, so content and any other status stay as they are.
+questionRoutes.post('/approve', requirePermission('questions:review'), zValidator('json', approval, (result, c) => {
+  if (!result.success) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid question ids' } }, 400);
+}), async c => {
+  const { ids } = c.req.valid('json');
+  const [result] = await getDb().update(questions).set({ status: 'approved', version: sql`${questions.version} + 1`, updatedAt: new Date() }).where(and(inArray(questions.id, ids), eq(questions.status, 'draft')));
+  return c.json({ data: { approvedCount: result.affectedRows } });
+});
+const bulkIds = z.array(z.string().min(1).max(64)).min(1).max(5000);
+const bulk = <T extends z.ZodType>(schema: T) => zValidator('json', schema, (result, c) => {
+  if (!result.success) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid bulk request' } }, 400);
+});
+const usedInPackage = async (ids: string[]) =>
+  new Set((await getDb().select({ id: packageQuestions.questionId }).from(packageQuestions).where(inArray(packageQuestions.questionId, ids))).map(row => row.id));
+
+questionRoutes.post('/bulk-status', bulk(z.object({ ids: bulkIds, status: questionInput.shape.status.unwrap() })), async c => {
+  const { ids, status } = c.req.valid('json');
+  const role = c.get('authUser').role;
+  const found = await getDb().select({ id: questions.id, status: questions.status }).from(questions).where(inArray(questions.id, ids));
+  // Same rule as editing one question: entering or leaving approved/published needs review rights.
+  if (!canSave(status, role) || (found.some(row => ['approved', 'published'].includes(row.status)) && !hasPermission(role, 'questions:review'))) return c.json({ error: { code: 'FORBIDDEN', message: 'Insufficient permission for question status' } }, 403);
+  // Packages may only hold approved or published questions, so theirs cannot be moved out of those.
+  const locked = ['approved', 'published'].includes(status) ? new Set<string>() : await usedInPackage(ids);
+  const changing = found.filter(row => row.status !== status);
+  const targets = changing.filter(row => !locked.has(row.id)).map(row => row.id);
+  if (targets.length) await getDb().update(questions).set({ status, version: sql`${questions.version} + 1`, updatedAt: new Date() }).where(inArray(questions.id, targets));
+  return c.json({ data: { updatedCount: targets.length, skippedInPackage: changing.length - targets.length } });
+});
+questionRoutes.post('/bulk-delete', requirePermission('questions:delete'), bulk(z.object({ ids: bulkIds })), async c => {
+  const { ids } = c.req.valid('json');
+  const found = await getDb().select({ id: questions.id, status: questions.status }).from(questions).where(inArray(questions.id, ids));
+  const locked = await usedInPackage(ids);
+  const free = found.filter(row => !locked.has(row.id));
+  const targets = free.filter(row => ['draft', 'archived'].includes(row.status)).map(row => row.id);
+  if (targets.length) await getDb().delete(questions).where(inArray(questions.id, targets));
+  return c.json({ data: { deletedCount: targets.length, skippedInPackage: found.length - free.length, skippedStatus: free.length - targets.length } });
 });
 questionRoutes.put('/:id', validateQuestion, async c => {
   const id = c.req.param('id');

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { appStore } from '../../services/store';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
+import { assetUrl } from '../../services/apiClient';
 import { 
   CheckCircle2, 
   ArrowRight, 
@@ -589,7 +590,7 @@ export const KeunggulanPage: React.FC<KeunggulanPageProps> = ({ onNavigate, onOp
               <div>
                 <div className="h-36 sm:h-40 overflow-hidden bg-[#F8FAF9]">
                   <ImageWithFallback
-                    src={art.imageUrl}
+                    src={assetUrl(art.imageUrl)}
                     alt={art.title}
                     fallbackCategory="default"
                     className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"

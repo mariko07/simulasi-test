@@ -78,6 +78,8 @@ run('CRUD master data, question bank, PDF preview/correction/confirm, and author
     expect(reviewerPublish.status).toBe(200);
     const reviewerDraft = await app.request('/api/v1/admin/questions', json('POST', { ...questionInput, text: 'Soal reviewer tidak boleh membuat draft?' }, reviewer));
     expect(reviewerDraft.status).toBe(403);
+    const editorApprove = await app.request('/api/v1/admin/questions/approve', json('POST', { ids: [editorQuestionId] }, editor));
+    expect(editorApprove.status).toBe(403);
     await app.request('/api/v1/auth/logout', json('POST', {}, editor));
     await app.request('/api/v1/auth/logout', json('POST', {}, reviewer));
 
@@ -113,6 +115,15 @@ run('CRUD master data, question bank, PDF preview/correction/confirm, and author
     const imported = await getDb().select().from(questions).where(eq(questions.categoryId, categoryId));
     expect(imported.filter(row => row.status === 'draft' && row.body.includes('PDF')).map(row => row.subcategoryId)).toEqual([subId]);
     expect(imported.filter(row => row.body.includes('koreksi')).map(row => row.subcategoryId)).toEqual([subId]);
+    // Bulk approval changes drafts only; the published question keeps its status.
+    const rows = await getDb().select().from(questions).where(eq(questions.categoryId, categoryId));
+    const drafts = rows.filter(row => row.status === 'draft').length;
+    const approve = async () => (await (await app.request('/api/v1/admin/questions/approve', json('POST', { ids: rows.map(row => row.id) }, admin))).json() as { data: { approvedCount: number } }).data.approvedCount;
+    expect(await approve()).toBe(drafts);
+    expect(await approve()).toBe(0);
+    const after = await getDb().select().from(questions).where(eq(questions.categoryId, categoryId));
+    expect(after.filter(row => row.status === 'approved')).toHaveLength(drafts);
+    expect(after.filter(row => row.status === 'published')).toHaveLength(rows.length - drafts);
     // Regression: manual entry must use a real category id, with and without a subcategory.
     const wrongCategory = await app.request('/api/v1/admin/questions', json('POST', { ...questionInput, categoryId: 'tidak-ada', subcategoryId: null }, admin));
     expect(wrongCategory.status).toBe(400);

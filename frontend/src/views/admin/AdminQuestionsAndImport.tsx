@@ -3,6 +3,7 @@ import { appStore } from '../../services/store';
 import { questionClient, masterClient, type SubcategoryRecord } from '../../services/masterClient';
 import { ApiError, assetUrl } from '../../services/apiClient';
 import { MasterDataModal } from './MasterDataModal';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { ImageUploadField } from '../../components/admin/ImageUploadField';
 import { toast } from '../../services/toast';
 import { Question, CategoryId, QuestionStatus } from '../../types';
@@ -27,6 +28,8 @@ interface AdminQuestionsProps {
   onNavigate: (view: string, param?: string) => void;
 }
 
+const statusLabels: Record<QuestionStatus, string> = { draft: 'Draft', in_review: 'Dalam Review', approved: 'Disetujui', published: 'Published', archived: 'Diarsipkan' };
+
 // --- 1. ADMIN QUESTION BANK ---
 export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate }) => {
   const state = appStore.getState();
@@ -38,6 +41,10 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [subcategoryFilter, setSubcategoryFilter] = useState<string>('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<QuestionStatus | ''>('');
+  const [bulkAction, setBulkAction] = useState<'delete' | 'status' | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Question editing modal
   const [editingQuestion, setEditingQuestion] = useState<Partial<Question> | null>(null);
@@ -64,6 +71,40 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
     const matchSub = subcategoryFilter === 'all' || (subcategoryFilter === 'none' ? !q.subcategoryId : q.subcategoryId === subcategoryFilter);
     return matchSearch && matchCat && matchStat && matchSub;
   });
+
+  const canReview = ['super_admin', 'reviewer'].includes(state.currentUser.role);
+  const draftIds = filteredQuestions.filter(q => q.status === 'draft').map(q => q.id);
+  const handleApproveAll = async () => {
+    if (!window.confirm(`Setujui ${draftIds.length} soal Draft yang sedang tampil?`)) return;
+    try { const { approvedCount } = await questionClient.approve(draftIds); toast.success(`${approvedCount} soal disetujui`); await loadQuestions(); setError(''); }
+    catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Gagal menyetujui soal'); toast.error(cause, 'Gagal menyetujui soal'); }
+  };
+
+  // Bulk actions only ever touch ticked rows that the current filters still show.
+  const selected = filteredQuestions.filter(q => selectedIds.includes(q.id));
+  const allSelected = filteredQuestions.length > 0 && selected.length === filteredQuestions.length;
+  const role = state.currentUser.role;
+  const canDelete = role === 'super_admin';
+  const statusChoices = (Object.keys(statusLabels) as QuestionStatus[]).filter(status => ['approved', 'published'].includes(status) ? canReview : ['super_admin', 'editor_soal'].includes(role));
+  const canSelect = statusChoices.length > 0;
+  const deletableCount = selected.filter(q => ['draft', 'archived'].includes(q.status)).length;
+  const handleBulk = async () => {
+    const ids = selected.map(q => q.id);
+    setBulkBusy(true);
+    try {
+      if (bulkAction === 'delete') {
+        const result = await questionClient.bulkDelete(ids);
+        const skipped = [result.skippedStatus && `${result.skippedStatus} dilewati karena statusnya`, result.skippedInPackage && `${result.skippedInPackage} dilewati karena dipakai paket`].filter(Boolean).join(', ');
+        toast.success(`${result.deletedCount} soal dihapus${skipped ? `, ${skipped}` : ''}`);
+      } else if (bulkStatus) {
+        const result = await questionClient.bulkStatus(ids, bulkStatus);
+        toast.success(`${result.updatedCount} soal diubah ke ${statusLabels[bulkStatus]}${result.skippedInPackage ? `, ${result.skippedInPackage} dilewati karena dipakai paket` : ''}`);
+      }
+      setSelectedIds([]); setBulkStatus(''); setError('');
+      await loadQuestions();
+    } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Aksi massal gagal'); toast.error(cause, 'Aksi massal gagal'); }
+    finally { setBulkBusy(false); setBulkAction(null); }
+  };
 
   const handleOpenAdd = () => {
     setEditingQuestion({
@@ -128,6 +169,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
         </div>
         <div className="flex items-center gap-2">
           {state.currentUser.role === 'super_admin' && <button onClick={() => setShowMaster(true)} className="px-4 py-2.5 rounded-xl border border-[#E3ECE7] bg-white hover:bg-[#F8FAF9] text-[#304B47] text-xs font-bold transition-colors">Kelola Kategori</button>}
+          {canReview && draftIds.length > 0 && <button onClick={() => void handleApproveAll()} className="px-4 py-2.5 rounded-xl border border-[#A8DDD5] bg-[#E5F5ED] hover:bg-[#A8DDD5]/40 text-[#0F9E9A] text-xs font-bold transition-colors flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /><span>Setujui semua ({draftIds.length})</span></button>}
           <button
             onClick={() => onNavigate('admin-import-questions')}
             className="px-4 py-2.5 rounded-xl border border-[#E3ECE7] bg-white hover:bg-[#F8FAF9] text-[#304B47] text-xs font-bold transition-colors flex items-center gap-1.5"
@@ -200,12 +242,37 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
         </div>
       </div>
 
+      {canSelect && selected.length > 0 && <div className="p-3 rounded-2xl bg-[#E5F5ED] border border-[#A8DDD5] flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-bold text-[#304B47] mr-auto">{selected.length} soal dipilih</span>
+        <select aria-label="Status baru untuk soal terpilih" value={bulkStatus} onChange={e => setBulkStatus(e.target.value as QuestionStatus | '')} className="px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">
+          <option value="">Ubah status ke...</option>
+          {statusChoices.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}
+        </select>
+        <button type="button" disabled={!bulkStatus} onClick={() => setBulkAction('status')} className="px-4 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white font-bold disabled:opacity-40">Ubah Status</button>
+        {canDelete && <button type="button" onClick={() => setBulkAction('delete')} className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold">Hapus Terpilih</button>}
+        <button type="button" onClick={() => setSelectedIds([])} className="px-4 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#687D78] font-bold">Batalkan pilihan</button>
+      </div>}
+
+      <ConfirmModal
+        isOpen={bulkAction !== null}
+        onClose={() => { if (!bulkBusy) setBulkAction(null); }}
+        onConfirm={() => void handleBulk()}
+        isLoading={bulkBusy}
+        isDestructive={bulkAction === 'delete'}
+        title={bulkAction === 'delete' ? `Hapus ${selected.length} soal terpilih?` : `Ubah status ${selected.length} soal?`}
+        confirmText={bulkAction === 'delete' ? 'Ya, hapus' : 'Ya, ubah'}
+        description={bulkAction === 'delete'
+          ? `${deletableCount} soal berstatus Draft/Diarsipkan akan dihapus permanen. ${selected.length - deletableCount} soal dengan status lain dilewati. Soal yang dipakai di paket juga tidak dihapus.`
+          : `${selected.length} soal akan diubah ke ${bulkStatus ? statusLabels[bulkStatus] : ''}. Soal yang dipakai di paket tidak bisa dipindah ke Draft, Dalam Review, atau Diarsipkan.`}
+      />
+
       {/* Questions Table */}
       <div className="bg-white rounded-3xl border border-[#E3ECE7] overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAF9] border-b border-[#E3ECE7] text-[#687D78] font-bold">
               <tr>
+                {canSelect && <th className="p-4 w-10"><input type="checkbox" aria-label="Pilih semua soal yang tampil" checked={allSelected} disabled={filteredQuestions.length === 0} onChange={() => setSelectedIds(allSelected ? [] : filteredQuestions.map(q => q.id))} /></th>}
                 <th className="p-4 w-12">No</th>
                 <th className="p-4">Teks Butir Soal</th>
                 <th className="p-4">Subkategori</th>
@@ -220,13 +287,14 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
             <tbody className="divide-y divide-[#E3ECE7]">
               {filteredQuestions.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-[#687D78]">
+                  <td colSpan={canSelect ? 10 : 9} className="p-8 text-center text-[#687D78]">
                     Tidak ada butir soal yang sesuai dengan filter.
                   </td>
                 </tr>
               ) : (
                 filteredQuestions.map((q, idx) => (
                   <tr key={q.id} className="hover:bg-[#F8FAF9] transition-colors">
+                    {canSelect && <td className="p-4"><input type="checkbox" aria-label={`Pilih soal nomor ${idx + 1}`} checked={selectedIds.includes(q.id)} onChange={e => setSelectedIds(current => e.target.checked ? [...current, q.id] : current.filter(id => id !== q.id))} /></td>}
                     <td className="p-4 font-mono text-[#687D78]">{idx + 1}</td>
                     <td className="p-4 max-w-sm">
                       <p className="font-semibold text-[#304B47] line-clamp-2">{q.text}</p>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { appStore } from '../../services/store';
 import { packageClient } from '../../services/examClient';
-import { questionClient } from '../../services/masterClient';
+import { masterClient, questionClient, type SubcategoryRecord } from '../../services/masterClient';
 import { businessClient } from '../../services/businessClient';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { toast } from '../../services/toast';
@@ -34,7 +34,19 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
   const [adminPackages, setAdminPackages] = useState<ExamPackage[]>([]);
   const [packageError, setPackageError] = useState('');
   const [deletingPkg, setDeletingPkg] = useState<ExamPackage | null>(null);
-  useEffect(() => { questionClient.list().then(setAvailableQuestions).catch(() => {}); packageClient.adminList().then(setAdminPackages).catch(() => {}); }, []);
+  const [subcategories, setSubcategories] = useState<SubcategoryRecord[]>([]);
+  const [subcategoryFilter, setSubcategoryFilter] = useState('all');
+  useEffect(() => { questionClient.list().then(setAvailableQuestions).catch(() => {}); packageClient.adminList().then(setAdminPackages).catch(() => {}); masterClient.adminCategories().then(data => { appStore.setCategories(data.categories); setSubcategories([...data.subcategories].sort((a, b) => a.position - b.position)); }).catch(() => {}); }, []);
+  useEffect(() => { setSubcategoryFilter('all'); }, [editingPkg?.id, editingPkg?.categoryId]);
+
+  const categoryName = (id: string) => state.categories.find(item => item.id === id)?.name ?? id;
+  const shownQuestions = availableQuestions.filter(q => ['approved', 'published'].includes(q.status) && (subcategoryFilter === 'all' || q.subcategoryId === subcategoryFilter));
+  const selectedIds = editingPkg?.questionIds ?? [];
+  const allShownSelected = shownQuestions.length > 0 && shownQuestions.every(q => selectedIds.includes(q.id));
+  const toggleShown = () => {
+    const shown = shownQuestions.map(q => q.id);
+    setEditingPkg({ ...editingPkg, questionIds: allShownSelected ? selectedIds.filter(id => !shown.includes(id)) : [...new Set([...selectedIds, ...shown])] });
+  };
 
   const packages = adminPackages;
 
@@ -109,7 +121,7 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                     <p className="font-bold text-[#304B47]">{p.title}</p>
                     <p className="text-[11px] text-[#687D78] line-clamp-1">{p.description}</p>
                   </td>
-                  <td className="p-4 uppercase text-[#0F9E9A] font-bold">{p.categoryId}</td>
+                  <td className="p-4 uppercase text-[#0F9E9A] font-bold">{categoryName(p.categoryId)}</td>
                   <td className="p-4 font-mono font-bold text-[#0F9E9A]">
                     {p.pointsCost === 0 ? 'Gratis (0)' : `${p.pointsCost} Poin`}
                   </td>
@@ -249,11 +261,19 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
 
               <div className="space-y-2 border-t border-[#E3ECE7] pt-3">
                 <label className="block font-bold text-[#304B47]">Soal Paket ({editingPkg.questionIds?.length || 0} dipilih)</label>
+                <div className="flex gap-2">
+                  <select aria-label="Filter soal paket per subkategori" value={subcategoryFilter} onChange={e => setSubcategoryFilter(e.target.value)} className="flex-1 px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">
+                    <option value="all">Semua soal</option>
+                    {subcategories.filter(item => item.categoryId === editingPkg.categoryId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                  <button type="button" onClick={toggleShown} disabled={shownQuestions.length === 0} className="px-3 py-2 rounded-xl border border-[#A8DDD5] bg-[#E5F5ED] text-[#0F9E9A] font-bold whitespace-nowrap disabled:opacity-40">{allShownSelected ? 'Batal pilih semua' : 'Pilih semua'} ({shownQuestions.length})</button>
+                </div>
                 <div className="max-h-40 overflow-y-auto rounded-xl border border-[#E3ECE7] p-3 space-y-2">
-                  {availableQuestions.filter(q => ['approved', 'published'].includes(q.status)).map(q => (
+                  {shownQuestions.length === 0 && <p className="text-[#687D78]">Belum ada soal berstatus Disetujui atau Published di sini. Setujui dulu di Bank Soal.</p>}
+                  {shownQuestions.map(q => (
                     <label key={q.id} className="flex items-start gap-2 text-[#304B47] cursor-pointer">
                       <input type="checkbox" checked={editingPkg.questionIds?.includes(q.id) || false} onChange={e => setEditingPkg({ ...editingPkg, questionIds: e.target.checked ? [...(editingPkg.questionIds || []), q.id] : (editingPkg.questionIds || []).filter(id => id !== q.id) })} />
-                      <span>{q.categoryId.toUpperCase()} · {q.section} · {q.text}</span>
+                      <span>{categoryName(q.categoryId)} · {subcategories.find(item => item.id === q.subcategoryId)?.name ?? 'Tanpa subkategori'} · {q.section} · {q.text}</span>
                     </label>
                   ))}
                 </div>

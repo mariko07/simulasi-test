@@ -21,8 +21,8 @@ export function detectImageType(bytes: Uint8Array): Extension | null {
   return null;
 }
 
-// questions, payment (QRIS codes), and branding (site logo) are public; proofs (transfer receipts) are served only through the payment routes.
-export type ImageFolder = 'questions' | 'payment' | 'branding' | 'proofs';
+// questions, articles (header images), payment (QRIS codes), and branding (site logo) are public; proofs (transfer receipts) are served only through the payment routes.
+export type ImageFolder = 'questions' | 'articles' | 'payment' | 'branding' | 'proofs';
 export const imageDir = (folder: ImageFolder) => resolve(loadEnv().UPLOAD_DIR, folder);
 export const isStoredImageName = (name: string) => storedName.test(name);
 
@@ -67,6 +67,12 @@ adminUploadRoutes.post('/images', requireAuth, requirePermission('questions:writ
   return saved instanceof Response ? saved : c.json({ data: { url: `/uploads/questions/${saved.name}` } }, 201);
 });
 
+adminUploadRoutes.post('/article-images', requireAuth, requirePermission('articles:write'), async c => {
+  if (!await allowRateAttempt('image-upload', c.get('authUser').id, 60, 600)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many uploads' } }, 429);
+  const saved = await receiveImage(c, 'articles');
+  return saved instanceof Response ? saved : c.json({ data: { url: `/uploads/articles/${saved.name}` } }, 201);
+});
+
 adminUploadRoutes.post('/payment-images', requireAuth, requirePermission('settings:write'), async c => {
   if (!await allowRateAttempt('image-upload', c.get('authUser').id, 60, 600)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many uploads' } }, 429);
   const saved = await receiveImage(c, 'payment');
@@ -83,6 +89,6 @@ adminUploadRoutes.post('/branding-images', requireAuth, requirePermission('setti
 export const publicUploadRoutes = new Hono();
 const notFound = { error: { code: 'NOT_FOUND', message: 'Image not found' } };
 
-for (const folder of ['questions', 'payment', 'branding'] as const) {
+for (const folder of ['questions', 'articles', 'payment', 'branding'] as const) {
   publicUploadRoutes.get(`/${folder}/:name`, async c => (await imageResponse(folder, c.req.param('name'), 'public, max-age=31536000, immutable')) ?? c.json(notFound, 404));
 }

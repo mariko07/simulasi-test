@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { appStore } from '../../services/store';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
+import { assetUrl } from '../../services/apiClient';
 import { ChevronRight, ArrowRight, BookOpen, Clock, Tag } from 'lucide-react';
 
 const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const;
@@ -87,7 +88,7 @@ export const ArticlesPage: React.FC<ArticlesPageProps> = ({ onNavigate }) => {
             <div>
               <div className="h-36 sm:h-40 overflow-hidden bg-[#F8FAF9]">
                 <ImageWithFallback
-                  src={art.imageUrl}
+                  src={assetUrl(art.imageUrl)}
                   alt={art.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
@@ -187,7 +188,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ articleId,
         className="overflow-hidden rounded-2xl border border-[#E3ECE7] aspect-[16/9] bg-[#F8FAF9] shadow-xs"
       >
         <ImageWithFallback
-          src={article.imageUrl}
+          src={assetUrl(article.imageUrl)}
           alt={article.title}
           className="w-full h-full object-cover"
         />

@@ -23,6 +23,9 @@ export const questionClient = {
   create: async (input: QuestionInput) => (await apiClient.post<{ data: Question }>('/admin/questions', input)).data,
   update: async (id: string, input: QuestionInput) => (await apiClient.put<{ data: Question }>(`/admin/questions/${id}`, input)).data,
   delete: (id: string) => apiClient.delete(`/admin/questions/${id}`),
+  bulkStatus: async (ids: string[], status: Question['status']) => (await apiClient.post<{ data: { updatedCount: number; skippedInPackage: number } }>('/admin/questions/bulk-status', { ids, status })).data,
+  bulkDelete: async (ids: string[]) => (await apiClient.post<{ data: { deletedCount: number; skippedInPackage: number; skippedStatus: number } }>('/admin/questions/bulk-delete', { ids })).data,
+  approve: async (ids: string[]) => (await apiClient.post<{ data: { approvedCount: number } }>('/admin/questions/approve', { ids })).data,
 };
 
 export const importClient = {
@@ -39,6 +42,11 @@ export const importClient = {
 };
 
 export const uploadClient = {
+  articleImage: async (file: File) => {
+    const form = new FormData();
+    form.set('file', file);
+    return (await apiRequest<{ data: { url: string } }>('/admin/uploads/article-images', { method: 'POST', body: form })).data.url;
+  },
   image: async (file: File) => {
     const form = new FormData();
     form.set('file', file);
