@@ -81,3 +81,109 @@ it('reports incomplete PDF questions for correction', () => {
   expect(rows[0].issues).toContain('Skor tidak ditemukan');
   expect(rows[1].issues).toEqual([]);
 });
+
+const tkpBlock = (scoreLines: string[], key = ['Kunci: A']) => [
+  'Nomor 70.', '[TKP • Pelayanan Publik]', 'Seorang pemohon pengguna kursi roda kesulitan menjangkau loket. Sikap Anda...',
+  'A. Melayani di lantai dasar', 'B. Meminta rekan membantu', 'C. Meminta pemohon menunggu', 'D. Menyarankan membawa pendamping', 'E. Membiarkannya',
+  ...key, ...scoreLines,
+  'Pembahasan: Skor 5: melayani langsung. Skor 4: kurang aman.',
+].join('\n');
+const parseTkp = (scoreLines: string[], key?: string[]) => parseQuestionText(tkpBlock(scoreLines, key), 'asn', 'Umum', 'Import PDF')[0];
+const weightsOf = (row: ReturnType<typeof parseTkp>) => row.question.options.map(option => option.weight);
+
+it('reads TKP option scores from a "Skor:" line in every supported layout', () => {
+  const layouts = [
+    ['Skor: A (5) | B (4) | D (3) | C (2) | E (1)'],
+    ['Skor: A(5), B(4), D(3), C(2), E(1)'],
+    ['Skor: A=5; B=4; D=3; C=2; E=1'],
+    ['Skor: A:5 | B:4 | D:3 | C:2 | E:1'],
+    ['Skor:', 'A (5)', 'B (4)', 'D (3)', 'C (2)', 'E (1)'],
+    ['Skor: A (5) | B (4) |', 'D (3) | C (2) | E', '(1)', '3'],
+  ];
+  for (const lines of layouts) {
+    const row = parseTkp(lines);
+    expect(row.issues).toEqual([]);
+    expect(weightsOf(row)).toEqual([5, 4, 2, 3, 1]);
+    expect(row.question.pointsCorrect).toBe(5);
+    expect(row.question.correctOptionId).toBe('A');
+    expect(row.question.explanation).toBe('Skor 5: melayani langsung. Skor 4: kurang aman.');
+  }
+});
+
+it('does not need a Kunci line for TKP and takes the highest score', () => {
+  const row = parseTkp(['Skor: A (1) | B (2) | C (5) | D (3) | E (4)'], []);
+  expect(row.issues).toEqual([]);
+  expect(row.question.correctOptionId).toBe('C');
+  expect(row.question.pointsCorrect).toBe(5);
+});
+
+it('flags TKP questions without a complete set of 1-5 scores', () => {
+  const missing = parseTkp([]);
+  expect(missing.issues).toContain('Skor tidak ditemukan');
+  expect(missing.question.pointsCorrect).toBe(-1);
+  expect(weightsOf(missing)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  for (const line of ['Skor: A (5) | B (4) | D (3) | C (2)', 'Skor: A (10) | B (4) | D (3) | C (2) | E (1)', 'Skor: 5']) {
+    const row = parseTkp([line]);
+    expect(row.issues).toContain('Skor TKP harus lengkap: A-E bernilai 1-5');
+    expect(row.question.pointsCorrect).toBe(-1);
+  }
+});
+
+it('keeps single-key scoring for TWK and TIU questions in a TKP import', () => {
+  const text = tkpBlock(['Skor: 5']).replace('[TKP • Pelayanan Publik]', '[TWK • Pilar Negara]');
+  const [row] = parseQuestionText(text, 'asn', 'TKP', 'Import PDF');
+  expect(row.issues).toEqual([]);
+  expect(row.question.pointsCorrect).toBe(5);
+  expect(weightsOf(row)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+});
+
+const options = ['A. a', 'B. b', 'C. c', 'D. d', 'E. e'];
+
+it('reads the subtest and topic from the "[TKP • Anti-Radikalisme]" label', () => {
+  const text = [
+    'Nomor 109', '[TKP • Anti-Radikalisme]', 'Seorang pegawai menolak hormat bendera. Anda...', ...options,
+    'Kunci: D', 'Skor: D=5, C=4, E=3, A=2, B=1',
+    'Pembahasan: Skor 5: dialog persuasif. Skor 4: melapor. Skor 3: abai. Skor 2:', 'mengucilkan. Skor 1: merendahkan.',
+  ].join('\n');
+  const [row] = parseQuestionText(text, 'asn', 'Umum', 'Import PDF');
+  expect(row.issues).toEqual([]);
+  expect(row.question.section).toBe('TKP');
+  expect(row.question.subTopic).toBe('Anti-Radikalisme');
+  expect(row.question.text).toBe('Seorang pegawai menolak hormat bendera. Anda...');
+  expect(row.question.options.map(option => option.text)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  expect(row.question.options.map(option => option.weight)).toEqual([2, 1, 4, 5, 3]);
+  expect(row.question.correctOptionId).toBe('D');
+  expect(row.question.pointsCorrect).toBe(5);
+  expect(row.question.explanation).toBe('Skor 5: dialog persuasif. Skor 4: melapor. Skor 3: abai. Skor 2: mengucilkan. Skor 1: merendahkan.');
+});
+
+it('tolerates other ways of writing the Kunci and Skor lines', () => {
+  const scores = 'D=5, C=4, E=3, A=2, B=1';
+  const tails = [
+    ['Kunci: D', `Skor TKP: ${scores}`, 'Pembahasan: x'],
+    ['Kunci: D', `Bobot Skor: ${scores}.`, 'Pembahasan: x'],
+    ['Kunci: D', `Skor ${scores}`, 'Pembahasan: x'],
+    ['Kunci: D', 'Skor: D-5, C-4, E-3, A-2, B-1', 'Pembahasan: x'],
+    ['Kunci Jawaban: D.', `Skor: ${scores}`, 'Pembahasan: x'],
+    [`Kunci: D Skor: ${scores} Pembahasan: x`],
+  ];
+  for (const tail of tails) {
+    const [row] = parseQuestionText(['Nomor 1', '[TKP • Integritas]', 'Soal?', ...options.slice(0, 4), 'E. e', ...tail].join('\n'), 'asn', 'Umum', 'Import PDF');
+    expect(row.issues).toEqual([]);
+    expect(row.question.options[4].text).toBe('e');
+    expect(row.question.options.map(option => option.weight)).toEqual([2, 1, 4, 5, 3]);
+    expect(row.question.explanation).toBe('x');
+  }
+});
+
+it('keeps TWK and TIU questions single-key next to TKP ones', () => {
+  const text = [
+    'Nomor 1', '[TWK • Pilar Negara]', 'Soal TWK?', ...options, 'Kunci: B', 'Skor: 5', 'Pembahasan: Penjelasan.', 'Skor A (5) hanya contoh.',
+    'Nomor 2', '[TIU]', 'Soal TIU?', ...options, 'Kunci: C Skor: 5', 'Pembahasan: Ok.',
+  ].join('\n');
+  const rows = parseQuestionText(text, 'asn', 'Umum', 'Import PDF');
+  expect(rows.flatMap(row => row.issues)).toEqual([]);
+  expect(rows.map(row => [row.question.section, row.question.subTopic, row.question.correctOptionId, row.question.pointsCorrect])).toEqual([['TWK', 'Pilar Negara', 'B', 5], ['TIU', 'Import PDF', 'C', 5]]);
+  expect(rows[0].question.explanation).toBe('Penjelasan. Skor A (5) hanya contoh.');
+  expect(rows[0].question.options.every(option => option.weight === undefined)).toBe(true);
+});

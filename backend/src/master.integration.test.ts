@@ -100,7 +100,8 @@ run('CRUD master data, question bank, PDF preview/correction/confirm, and author
     form.set('subcategoryId', subId); form.set('subTopic', 'Integrasi');
     const preview = await app.request('/api/v1/admin/questions/import/preview', { method: 'POST', headers: { Cookie: admin, Origin: 'http://localhost:3000' }, body: form });
     expect(preview.status).toBe(200);
-    const draft = (await preview.json() as { data: { draftId: string; rows: { row: number; question: Record<string, unknown>; issues: string[]; duplicateId?: string }[] } }).data;
+    const draftResponse = await preview.json() as { data: { draftId: string; rows: { row: number; question: Record<string, unknown>; issues: string[]; duplicateId?: string }[] } };
+    const draft = draftResponse.data;
     expect(draft.rows).toHaveLength(3);
     expect(draft.rows[0].duplicateId).toBe(questionId);
     expect(draft.rows[2].issues.length).toBeGreaterThan(0);
@@ -133,7 +134,29 @@ run('CRUD master data, question bank, PDF preview/correction/confirm, and author
     const replay = await app.request('/api/v1/admin/questions/import/confirm', json('POST', { draftId: draft.draftId, confirm: true, rows: corrected }, admin));
     expect(replay.status).toBe(410);
 
-    const inUseSub = await app.request(`/api/v1/admin/master/subcategories/${subId}`, { method: 'DELETE', headers: { Cookie: admin, Origin: 'http://localhost:3000' } });
+    // TKP: scores come from the Skor line, and a question without them is not saved.
+    const tkpPdf = await PDFDocument.create();
+    const tkpPage = tkpPdf.addPage([600, 800]);
+    const tkpFont = await tkpPdf.embedFont(StandardFonts.Helvetica);
+    const tkpOptions = ['A. Opsi A', 'B. Opsi B', 'C. Opsi C', 'D. Opsi D', 'E. Opsi E'];
+    [
+      'Nomor 70.', '[TKP • Pelayanan Publik]', 'Soal TKP dengan skor lengkap?', ...tkpOptions, 'Skor: A (5) | B (4) | D (3) | C (2) | E (1)', 'Pembahasan: Skor 5 terbaik.',
+      'Nomor 71.', '[TKP • Pelayanan Publik]', 'Soal TKP tanpa baris skor?', ...tkpOptions, 'Kunci: A', 'Pembahasan: Tanpa skor.',
+    ].forEach((line, index) => tkpPage.drawText(line, { x: 40, y: 780 - index * 23, size: 10, font: tkpFont }));
+    form.set('file', new File([await tkpPdf.save()], 'tkp.pdf', { type: 'application/pdf' }));
+    const tkpPreview = await app.request('/api/v1/admin/questions/import/preview', { method: 'POST', headers: { Cookie: admin, Origin: 'http://localhost:3000' }, body: form });
+    expect(tkpPreview.status).toBe(200);
+    const tkpDraft = (await tkpPreview.json() as typeof draftResponse).data;
+    const tkpConfirmed = await app.request('/api/v1/admin/questions/import/confirm', json('POST', { draftId: tkpDraft.draftId, confirm: true, rows: tkpDraft.rows.map(row => ({ row: row.row, included: true, question: row.question })) }, admin));
+    expect(tkpConfirmed.status).toBe(200);
+    const tkpResult = (await tkpConfirmed.json() as { data: { savedCount: number; failed: { row: number; reason: string }[] } }).data;
+    expect(tkpResult.savedCount).toBe(1);
+    expect(tkpResult.failed).toEqual([{ row: 71, reason: 'Skor TKP harus lengkap: A-E bernilai 1-5' }]);
+    const stored = (await getDb().select().from(questions).where(eq(questions.categoryId, categoryId))).find(row => row.body === 'Soal TKP dengan skor lengkap?')!;
+    expect((stored.options as { weight: number }[]).map(option => option.weight)).toEqual([5, 4, 2, 3, 1]);
+    expect([stored.correctOptionId, stored.pointsCorrect]).toEqual(['A', 5]);
+
+    const inUseSub =await app.request(`/api/v1/admin/master/subcategories/${subId}`, { method: 'DELETE', headers: { Cookie: admin, Origin: 'http://localhost:3000' } });
     expect(inUseSub.status).toBe(409);
     const deleteQuestion = await app.request(`/api/v1/admin/questions/${questionId}`, { method: 'DELETE', headers: { Cookie: admin, Origin: 'http://localhost:3000' } });
     expect(deleteQuestion.status).toBe(200);

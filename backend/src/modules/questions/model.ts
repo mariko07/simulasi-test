@@ -26,7 +26,23 @@ export const questionInput = z.object({
 });
 export type QuestionInput = z.infer<typeof questionInput>;
 
-const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+// TKP has no single correct answer: every option carries its own score from 1 to 5. The label on the
+// question ("[TKP • Pelayanan Publik]") wins over the section chosen for the whole import.
+export function isTkp(question: { section: string; subTopic: string }) {
+  const code = /\b(TWK|TIU|TKP)\b/i;
+  return (question.subTopic.match(code) ?? question.section.match(code))?.[1].toUpperCase() === 'TKP';
+}
+
+// Returns null unless all five options are scored 1-5. The key column is still required by the
+// database, so it holds the highest scored option.
+export function tkpScoring(options: { id: z.infer<typeof optionId>; weight?: number }[], key?: string) {
+  if (options.length !== 5 || !options.every(option => Number.isInteger(option.weight) && option.weight! >= 1 && option.weight! <= 5)) return null;
+  const best = Math.max(...options.map(option => option.weight!));
+  const top = options.find(option => option.id === key && option.weight === best) ?? options.find(option => option.weight === best)!;
+  return { correctOptionId: top.id, pointsCorrect: best };
+}
+
+const normalize =(value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 // Duplicate key for a question. Options and images are part of it, so figural questions that share
 // the same wording ("Gambar pertama berubah menjadi...") but use different pictures are distinct.

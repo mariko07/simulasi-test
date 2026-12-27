@@ -6,7 +6,7 @@ import { getRedis } from '../../cache/client';
 import { getDb } from '../../db/client';
 import { categories, questions, subcategories } from '../../db/schema';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/middleware';
-import { questionHash, questionInput, toQuestion } from './model';
+import { isTkp, optionSchema, questionHash, questionInput, tkpScoring, toQuestion } from './model';
 import { extractPdfText, parseQuestionText, type ImportRow } from './pdf-parser';
 import { allowRateAttempt } from '../auth/rate-limit';
 
@@ -15,6 +15,7 @@ const draftKey = (id: string) => `question-import:${id}`;
 const belongsTo = async (subcategoryId: string, categoryId: string) =>
   (await getDb().query.subcategories.findFirst({ where: eq(subcategories.id, subcategoryId) }))?.categoryId === categoryId;
 const invalidSubcategory = { error: { code: 'INVALID_SUBCATEGORY', message: 'Subkategori tidak ditemukan pada kategori ini' } };
+const scoredFields = z.object({ section: z.string(), subTopic: z.string(), options: z.array(optionSchema) });
 export const importRoutes = new Hono<AuthEnv>();
 importRoutes.use('*', requireAuth, requirePermission('questions:write'));
 
@@ -74,7 +75,12 @@ importRoutes.post('/confirm', zValidator('json', confirmation, (result, c) => {
   const hashes = new Set(existing.map(item => item.sourceHash || questionHash(draft.categoryId, item.body)));
   for (const row of input.rows) {
     if (!row.included) continue;
-    const parsed = questionInput.safeParse(row.question);
+    // Checked first, so an unscored TKP question is reported as such rather than as a missing key.
+    const scored = scoredFields.safeParse(row.question);
+    const tkp = scored.success && isTkp(scored.data);
+    const scoring = tkp ? tkpScoring(scored.data.options) : null;
+    if (tkp && !scoring) { failed.push({ row: row.row, reason: 'Skor TKP harus lengkap: A-E bernilai 1-5' }); continue; }
+    const parsed = questionInput.safeParse(scoring ? { ...(row.question as object), ...scoring } : row.question);
     if (!parsed.success) { failed.push({ row: row.row, reason: parsed.error.issues.map(issue => issue.message).join('; ') }); continue; }
     const question = { ...parsed.data, categoryId: draft.categoryId, subcategoryId: draft.subcategoryId, status: 'draft' as const };
     const hash = questionHash(draft.categoryId, question.text, question);
