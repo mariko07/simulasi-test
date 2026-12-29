@@ -13,7 +13,7 @@ const app = createApp('http://localhost:3000');
 const json = (method: string, body: unknown, cookie?: string) => ({ method, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie, Origin: 'http://localhost:3000' } : {}) }, body: JSON.stringify(body) });
 
 run('dashboard, top up, ledger, package purchase, profile, member control and authorization', async () => {
-  const db = getDb(), suffix = crypto.randomUUID(); let userId = '', leadId = '', articleId = '', accountId = '';
+  const db = getDb(), suffix = crypto.randomUUID(); let userId = '', leadId = '', articleId = '', accountId = '', bankAccountId = '';
   const previousEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'development';
   try {
@@ -26,10 +26,10 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
     const plans = (await (await app.request('/api/v1/payment/plans', { headers: { Cookie: member } })).json() as { data: { id: string; totalPoints: number; basePoints: number; bonusPoints: number }[] }).data;
     expect(plans.length).toBeGreaterThanOrEqual(1);
     const plan = plans[0], key = crypto.randomUUID();
-    // Admin sets up a bank account; members cannot.
-    const accountInput = { type: 'bank', label: 'Bank Uji', accountNumber: '1234567890', accountHolder: 'PT Uji Integrasi', isActive: true, sortOrder: 0 };
+    // Admin sets up a static QRIS; members cannot.
+    const accountInput = { type: 'qris', label: 'QRIS Uji', qrImageUrl: `/uploads/payment/${crypto.randomUUID()}.png`, accountHolder: 'PT Uji Integrasi', isActive: true, sortOrder: 0 };
     expect((await app.request('/api/v1/admin/payment/accounts', json('POST', accountInput, member))).status).toBe(403);
-    expect((await app.request('/api/v1/admin/payment/accounts', json('POST', { ...accountInput, accountNumber: null }, admin))).status).toBe(400);
+    expect((await app.request('/api/v1/admin/payment/accounts', json('POST', { ...accountInput, qrImageUrl: null }, admin))).status).toBe(400);
     const accountResponse = await app.request('/api/v1/admin/payment/accounts', json('POST', accountInput, admin));
     expect(accountResponse.status).toBe(201);
     accountId = (await accountResponse.json() as { data: { id: string } }).data.id;
@@ -38,17 +38,31 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
     // Member creates an order with a unique transfer amount; replays are idempotent.
     const created = await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: accountId, idempotencyKey: key }, member));
     expect(created.status).toBe(201);
-    const order = (await created.json() as { data: { id: string; status: string; uniqueCode: number; transferAmount: number; rupiahAmount: number; paymentDetails: { accountNumber: string } } }).data;
+    const order = (await created.json() as { data: { id: string; status: string; uniqueCode: number; transferAmount: number; rupiahAmount: number; paymentDetails: { type: string } } }).data;
     expect(order.status).toBe('pending');
     expect(order.uniqueCode).toBeGreaterThanOrEqual(1);
     expect(order.uniqueCode).toBeLessThanOrEqual(999);
     expect(order.transferAmount).toBe(order.rupiahAmount + order.uniqueCode);
-    expect(order.paymentDetails.accountNumber).toBe('1234567890');
+    expect(order.paymentDetails.type).toBe('qris');
+    // Bank accounts are not offered to members and cannot be ordered against.
+    const bankInput = { type: 'bank', label: 'Bank Uji', accountNumber: '1234567890', accountHolder: 'PT Uji Integrasi', isActive: true, sortOrder: 0 };
+    bankAccountId = (await (await app.request('/api/v1/admin/payment/accounts', json('POST', bankInput, admin))).json() as { data: { id: string } }).data.id;
+    const offered = (await (await app.request('/api/v1/payment/accounts', { headers: { Cookie: member } })).json() as { data: { id: string }[] }).data;
+    expect(offered.some(item => item.id === bankAccountId)).toBe(false);
+    expect((await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: bankAccountId, idempotencyKey: crypto.randomUUID() }, member))).status).toBe(404);
     const replay = await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: accountId, idempotencyKey: key }, member));
     expect((await replay.json() as { data: { id: string } }).data.id).toBe(order.id);
     expect((await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: 'other-account', idempotencyKey: key }, member))).status).toBe(409);
     expect((await app.request('/api/v1/admin/business/data', { headers: { Cookie: member } })).status).toBe(403);
-    // Member uploads a receipt; only PNG/JPG/GIF/WEBP are accepted.
+    // Member confirms the payment without a receipt; confirming twice is harmless.
+    const confirm = (orderId: string, cookie = member) => app.request(`/api/v1/payment/orders/${orderId}/confirm`, json('POST', {}, cookie));
+    expect((await confirm(order.id, admin)).status).toBe(404);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const confirmed = await confirm(order.id);
+      expect(confirmed.status).toBe(200);
+      expect((await confirmed.json() as { data: { status: string; hasProof: boolean } }).data).toMatchObject({ status: 'awaiting_review', hasProof: false });
+    }
+    // Receipts are still accepted by the API; only PNG/JPG/GIF/WEBP.
     const upload = (orderId: string, bytes: Uint8Array) => {
       const form = new FormData(); form.append('file', new File([bytes], 'bukti.png'));
       return app.request(`/api/v1/payment/orders/${orderId}/proof`, { method: 'POST', headers: { Cookie: member, Origin: 'http://localhost:3000' }, body: form });
@@ -77,6 +91,7 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
     const second = (await (await app.request('/api/v1/payment/orders', json('POST', { planId: plan.id, paymentAccountId: accountId, idempotencyKey: crypto.randomUUID() }, member))).json() as { data: { id: string } }).data;
     expect((await app.request(`/api/v1/admin/payment/orders/${second.id}/reject`, json('POST', { note: 'Dana tidak ditemukan di mutasi' }, admin))).status).toBe(200);
     expect((await upload(second.id, png)).status).toBe(409);
+    expect((await confirm(second.id)).status).toBe(409);
     expect((await db.query.users.findFirst({ where: eq(users.id, userId) }))?.points).toBe(afterTopUp!.points);
     const catalog = (await (await app.request('/api/v1/packages')).json() as { data: { id: string; pointsCost: number; questionIds: string[] }[] }).data;
     const tooExpensive = catalog.find(item => item.pointsCost > afterTopUp!.points);
@@ -137,6 +152,7 @@ run('dashboard, top up, ledger, package purchase, profile, member control and au
     if (leadId) await db.delete(partnerLeads).where(eq(partnerLeads.id, leadId));
     if (articleId) await db.delete(articles).where(eq(articles.id, articleId));
     if (accountId) await db.delete(paymentAccounts).where(eq(paymentAccounts.id, accountId));
+    if (bankAccountId) await db.delete(paymentAccounts).where(eq(paymentAccounts.id, bankAccountId));
     process.env.NODE_ENV = previousEnv;
     await closeRedis(); await closeDatabase();
   }

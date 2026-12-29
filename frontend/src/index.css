@@ -31,3 +31,34 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Dark mode of the member area. The views use fixed palette classes, so those are recoloured here.
+   Unlayered rules win over Tailwind's utility layer. Images keep their white background (QR codes). */
+.theme-dark { color-scheme: dark; color: #E3EFEC; }
+.theme-dark.bg-white { background-color: #0F1A19; }
+.theme-dark :where(:not(img)).bg-white { background-color: #172624; }
+.theme-dark .bg-\[\#F8FAF9\], .theme-dark .bg-gray-50 { background-color: #1F312E; }
+.theme-dark .hover\:bg-\[\#F8FAF9\]:hover, .theme-dark .hover\:bg-gray-200:hover { background-color: #243936; }
+.theme-dark .bg-\[\#E5F5ED\], .theme-dark .bg-\[\#E5F5ED\]\/40 { background-color: #143A36; }
+.theme-dark .bg-gray-100 { background-color: #2B3836; }
+.theme-dark .bg-amber-50, .theme-dark .bg-\[\#FFF1C9\], .theme-dark .bg-\[\#FFE5D6\] { background-color: #3A2E17; }
+.theme-dark .bg-red-50, .theme-dark .hover\:bg-red-50:hover { background-color: #3D1F22; }
+.theme-dark .bg-sky-50 { background-color: #16303F; }
+.theme-dark .from-\[\#E5F5ED\] { --tw-gradient-from: #143A36; }
+.theme-dark .from-\[\#FFE5D6\] { --tw-gradient-from: #3A2E17; }
+.theme-dark .to-white { --tw-gradient-to: #172624; }
+.theme-dark .text-\[\#304B47\] { color: #E3EFEC; }
+.theme-dark .text-\[\#687D78\], .theme-dark .text-gray-600, .theme-dark .text-gray-700 { color: #9DB5B0; }
+.theme-dark .text-\[\#0F9E9A\] { color: #3FC9C4; }
+.theme-dark .text-amber-800, .theme-dark .text-\[\#B7791F\], .theme-dark .text-\[\#DD6B20\] { color: #F0B45C; }
+.theme-dark .text-red-600, .theme-dark .text-red-700 { color: #FCA5A5; }
+.theme-dark .text-sky-800 { color: #93D0F5; }
+.theme-dark .text-emerald-700 { color: #6EE7B7; }
+.theme-dark .border-\[\#E3ECE7\], .theme-dark .border-gray-200 { border-color: #2A403D; }
+.theme-dark .divide-\[\#E3ECE7\] > * { border-color: #2A403D; }
+.theme-dark .border-\[\#A8DDD5\] { border-color: #2F5F58; }
+.theme-dark .border-amber-200, .theme-dark .border-\[\#FBD38D\], .theme-dark .border-\[\#FEEBC8\] { border-color: #6B5220; }
+.theme-dark .border-red-200 { border-color: #7F3A3F; }
+.theme-dark .border-sky-200 { border-color: #24526D; }
+/* Header, sidebar and drawer get a deeper teal. */
+.theme-dark :is(header, aside, .w-72).bg-\[\#0F9E9A\] { background-color: #0B4F4C; }

@@ -443,8 +443,8 @@ export const AdminSettings: React.FC<AdminViewsProps> = () => {
   );
 };
 
-// --- PAYMENT ACCOUNTS (bank transfer and QRIS) ---
-const emptyAccount: PaymentAccountInput = { type: 'bank', label: '', accountNumber: '', accountHolder: '', qrImageUrl: null, isActive: true, sortOrder: 0 };
+// --- PAYMENT ACCOUNTS (members are only offered static QRIS) ---
+const emptyAccount: PaymentAccountInput = { type: 'qris', label: '', accountNumber: '', accountHolder: '', qrImageUrl: null, isActive: true, sortOrder: 0 };
 
 const PaymentAccountsManager: React.FC = () => {
   const [accounts, setAccounts] = useState<PaymentAccount[] | null>(null);
@@ -498,7 +498,7 @@ const PaymentAccountsManager: React.FC = () => {
     <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-[#304B47]">Rekening & QRIS Pembayaran</h3>
+          <h3 className="text-sm font-bold text-[#304B47]">QRIS Pembayaran</h3>
           <p className="text-xs text-[#687D78]">Ditampilkan ke member saat top up poin. Order yang sudah dibuat tetap memakai data saat order dibuat.</p>
         </div>
         <button type="button" onClick={() => { setFormError(''); setEditing({ value: { ...emptyAccount, sortOrder: accounts?.length ?? 0 } }); }} className="shrink-0 px-3 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white text-xs font-bold flex items-center gap-1.5">
@@ -507,7 +507,7 @@ const PaymentAccountsManager: React.FC = () => {
       </div>
 
       {accounts === null ? <p className="text-xs text-[#687D78]">Memuat...</p> : accounts.length === 0 ? (
-        <p className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Belum ada rekening atau QRIS. Member belum bisa top up sampai minimal satu metode aktif.</p>
+        <p className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Belum ada QRIS. Member belum bisa top up sampai minimal satu QRIS aktif.</p>
       ) : (
         <div className="space-y-2">
           {accounts.map(account => (
@@ -522,7 +522,7 @@ const PaymentAccountsManager: React.FC = () => {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${account.isActive ? 'bg-[#E5F5ED] text-[#0F9E9A]' : 'bg-gray-100 text-gray-600'}`}>{account.isActive ? 'Aktif' : 'Nonaktif'}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${account.isActive && account.type === 'qris' ? 'bg-[#E5F5ED] text-[#0F9E9A]' : 'bg-gray-100 text-gray-600'}`}>{account.type === 'bank' ? 'Tidak dipakai' : account.isActive ? 'Aktif' : 'Nonaktif'}</span>
                 <button type="button" onClick={() => { setFormError(''); const { id, createdAt: _createdAt, ...value } = account; setEditing({ id, value }); }} className="p-2 rounded-lg border border-[#E3ECE7] hover:bg-[#F8FAF9]" aria-label="Ubah"><Edit className="w-3.5 h-3.5" /></button>
                 <button type="button" onClick={() => setDeleting(account)} className="p-2 rounded-lg border border-[#E3ECE7] hover:bg-red-50 text-red-600" aria-label="Hapus"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
@@ -539,13 +539,16 @@ const PaymentAccountsManager: React.FC = () => {
               <h3 className="text-base font-extrabold text-[#304B47]">{editing.id ? 'Ubah' : 'Tambah'} Metode Pembayaran</h3>
               <button type="button" onClick={() => setEditing(null)} aria-label="Tutup" className="p-1.5 rounded-lg hover:bg-[#F8FAF9]"><X className="w-4 h-4" /></button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {(['bank', 'qris'] as const).map(type => (
-                <button key={type} type="button" onClick={() => update({ type })} className={`py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${editing.value.type === type ? 'bg-[#E5F5ED] border-[#0F9E9A] text-[#0F9E9A]' : 'border-[#E3ECE7] text-[#687D78]'}`}>
-                  {type === 'bank' ? <><Landmark className="w-4 h-4" />Rekening Bank</> : <><QrCode className="w-4 h-4" />QRIS</>}
-                </button>
-              ))}
-            </div>
+            {/* Shown only for an old bank account, so it can be switched to QRIS. */}
+            {editing.value.type === 'bank' && (
+              <div className="grid grid-cols-2 gap-2">
+                {(['bank', 'qris'] as const).map(type => (
+                  <button key={type} type="button" onClick={() => update({ type })} className={`py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${editing.value.type === type ? 'bg-[#E5F5ED] border-[#0F9E9A] text-[#0F9E9A]' : 'border-[#E3ECE7] text-[#687D78]'}`}>
+                    {type === 'bank' ? <><Landmark className="w-4 h-4" />Rekening Bank</> : <><QrCode className="w-4 h-4" />QRIS</>}
+                  </button>
+                ))}
+              </div>
+            )}
             <label className="block space-y-1 text-xs font-bold text-[#304B47]">
               <span>{editing.value.type === 'bank' ? 'Nama Bank' : 'Nama Merchant QRIS'}</span>
               <input required minLength={2} maxLength={128} value={editing.value.label} onChange={e => update({ label: e.target.value })} placeholder={editing.value.type === 'bank' ? 'BCA' : 'ZonaTest.id'} className={inputClass} />

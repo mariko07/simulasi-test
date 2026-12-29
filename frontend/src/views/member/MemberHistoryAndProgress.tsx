@@ -33,11 +33,7 @@ export const MemberTransactions: React.FC<MemberViewProps> = ({ onNavigate }) =>
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#304B47]">Riwayat Transaksi Top Up</h1>
-          <p className="text-xs text-[#687D78]">Daftar pemesanan paket poin rupiah Anda.</p>
-        </div>
+      <div className="flex justify-end">
         <button
           onClick={() => onNavigate('member-topup')}
           className="px-4 py-2 rounded-xl bg-[#0F9E9A] text-white font-bold text-xs hover:bg-[#0C807D]"
@@ -48,7 +44,7 @@ export const MemberTransactions: React.FC<MemberViewProps> = ({ onNavigate }) =>
 
       <div className="bg-white rounded-3xl border border-[#E3ECE7] overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-xs whitespace-nowrap">
             <thead className="bg-[#F8FAF9] border-b border-[#E3ECE7] text-[#687D78] font-bold">
               <tr>
                 <th className="p-4">No. Referensi</th>
@@ -71,7 +67,7 @@ export const MemberTransactions: React.FC<MemberViewProps> = ({ onNavigate }) =>
                 orders.map((o) => (
                   <tr key={o.id} className="hover:bg-[#F8FAF9] transition-colors">
                     <td className="p-4 font-mono font-bold text-[#304B47]">{o.orderNumber}</td>
-                    <td className="p-4 text-[#687D78]">{o.createdAt}</td>
+                    <td className="p-4 text-[#687D78]">{new Date(o.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</td>
                     <td className="p-4 font-medium text-[#304B47]">{o.planName}</td>
                     <td className="p-4 text-[#687D78]">{paymentMethodLabel(o)}</td>
                     <td className="p-4 font-bold text-[#304B47]">{rupiah(o.transferAmount ?? o.rupiahAmount)}</td>
@@ -162,10 +158,6 @@ export const MemberSimulations: React.FC<MemberViewProps> = ({ onNavigate }) => 
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Riwayat Simulasi Ujian</h1>
-        <p className="text-xs text-[#687D78]">Lihat kembali skor dan pembahasan dari seluruh ujian yang pernah Anda selesaikan.</p>
-      </div>
 
       <div className="space-y-4">
         {attempts.length === 0 ? (
@@ -244,10 +236,6 @@ export const MemberProgress: React.FC<MemberViewProps> = () => {
   const latest = completed[0];
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Progres & Analisis Belajar</h1>
-        <p className="text-xs text-[#687D78]">Grafik perkembangan performa dan akurasi per subtopik ujian.</p>
-      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="p-6 rounded-3xl bg-white border border-[#E3ECE7] space-y-4">
@@ -293,18 +281,15 @@ export const MemberLeaderboard: React.FC<MemberViewProps> = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#304B47]">Leaderboard Ujian</h1>
-          <p className="text-xs text-[#687D78]">Peringkat skor peserta tryout pada simulasi resmi bertimer.</p>
-        </div>
+      <div className="flex justify-end">
         <span className="text-[11px] px-3 py-1 bg-[#FFF1C9] text-[#B7791F] font-bold rounded-lg border border-[#FEEBC8] self-start sm:self-auto">
           Hasil Ujian Tercatat
         </span>
       </div>
 
       <div className="bg-white rounded-3xl border border-[#E3ECE7] overflow-hidden shadow-2xs">
-        <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs whitespace-nowrap">
           <thead className="bg-[#F8FAF9] border-b border-[#E3ECE7] text-[#687D78] font-bold">
             <tr>
               <th className="p-4 w-14 text-center">Peringkat</th>
@@ -328,6 +313,7 @@ export const MemberLeaderboard: React.FC<MemberViewProps> = () => {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );
@@ -353,13 +339,9 @@ export const MemberProfile: React.FC<MemberViewProps> = () => {
   };
 
   return (
-    <div className="max-w-[700px] space-y-8">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Pengaturan Profil & Akun</h1>
-        <p className="text-xs text-[#687D78]">Kelola informasi identitas akun member Anda.</p>
-      </div>
+    <div className="w-full max-w-[700px] mx-auto space-y-8">
 
-      <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
+      <div className="p-4 sm:p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
         <form onSubmit={handleSave} className="space-y-4 text-xs">
           <div>
             <label className="block font-bold text-[#304B47] mb-1">Nama Lengkap</label>
@@ -438,13 +420,9 @@ export const MemberHelp: React.FC<MemberViewProps> = () => {
   };
 
   return (
-    <div className="max-w-[700px] space-y-8">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Pusat Bantuan & Tiket Support</h1>
-        <p className="text-xs text-[#687D78]">Sampaikan pertanyaan atau kendala teknis simulasi kepada tim kami.</p>
-      </div>
+    <div className="w-full max-w-[700px] mx-auto space-y-8">
 
-      <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
+      <div className="p-4 sm:p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
             <label className="block font-bold text-[#304B47] mb-1">Subjek Pertanyaan</label>

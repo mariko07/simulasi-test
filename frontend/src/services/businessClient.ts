@@ -14,7 +14,7 @@ export const businessClient = {
   // Manual payment
   paymentAccounts: async () => (await apiClient.get<{ data: PaymentAccount[] }>('/payment/accounts')).data,
   createOrder: async (planId: string, paymentAccountId: string, idempotencyKey: string) => (await apiClient.post<{ data: Order }>('/payment/orders', { planId, paymentAccountId, idempotencyKey })).data,
-  uploadProof: async (orderId: string, file: File) => (await apiRequest<{ data: Order }>(`/payment/orders/${orderId}/proof`, { method: 'POST', body: imageForm(file) })).data,
+  confirmOrder: async (orderId: string) => (await apiClient.post<{ data: Order }>(`/payment/orders/${orderId}/confirm`, {})).data,
   proofPath: (orderId: string) => `/payment/orders/${orderId}/proof`,
   approveOrder: async (id: string, note?: string) => (await apiClient.post<{ data: Order }>(`/admin/payment/orders/${id}/approve`, { note })).data,
   rejectOrder: async (id: string, note: string) => (await apiClient.post<{ data: Order }>(`/admin/payment/orders/${id}/reject`, { note })).data,

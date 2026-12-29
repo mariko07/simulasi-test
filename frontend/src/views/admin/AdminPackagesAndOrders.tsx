@@ -320,6 +320,15 @@ export const AdminOrders: React.FC<AdminViewsProps> = () => {
   const [orderError, setOrderError] = useState('');
   const [reviewing, setReviewing] = useState<Order | null>(null);
 
+  // Members create orders while this page is open, so it reloads on opening and every 15 seconds.
+  useEffect(() => {
+    const refresh = () => businessClient.adminData().then(data => { appStore.setBusinessData(data); setOrderError(''); })
+      .catch(error => setOrderError(error instanceof Error ? error.message : 'Gagal memuat transaksi'));
+    refresh();
+    const interval = window.setInterval(refresh, 15_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   const orders = state.orders;
   const waitingCount = orders.filter(o => o.status === 'awaiting_review').length;
 
@@ -465,7 +474,7 @@ const OrderReviewModal: React.FC<{ order: Order; onClose: () => void; onError: (
           <button type="button" onClick={onClose} aria-label="Tutup" className="p-2 rounded-xl hover:bg-[#F8FAF9]"><X className="w-4 h-4" /></button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className={`grid grid-cols-1 gap-4 ${order.hasProof ? 'sm:grid-cols-2' : ''}`}>
           <div className="space-y-2 text-xs">
             <div className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#E3ECE7] space-y-1.5">
               <p className="text-[#687D78]">Nominal yang harus masuk</p>
@@ -479,13 +488,14 @@ const OrderReviewModal: React.FC<{ order: Order; onClose: () => void; onError: (
             {order.proofUploadedAt && <p><span className="text-[#687D78]">Bukti dikirim:</span> {new Date(order.proofUploadedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
             {order.reviewNote && <p><span className="text-[#687D78]">Catatan:</span> {order.reviewNote}</p>}
           </div>
-          <div className="rounded-2xl border border-[#E3ECE7] bg-[#F8FAF9] flex items-center justify-center min-h-48 p-2">
-            {order.hasProof ? (
+          {/* Only orders from the old receipt flow have an image. */}
+          {order.hasProof && (
+            <div className="rounded-2xl border border-[#E3ECE7] bg-[#F8FAF9] flex items-center justify-center min-h-48 p-2">
               <a href={apiUrl(businessClient.proofPath(order.id))} target="_blank" rel="noreferrer" title="Buka ukuran penuh">
                 <img src={apiUrl(businessClient.proofPath(order.id))} alt="Bukti transfer" className="max-h-80 rounded-xl" />
               </a>
-            ) : <p className="text-xs text-[#687D78] p-4 text-center">Member belum mengunggah bukti transfer.</p>}
-          </div>
+            </div>
+          )}
         </div>
 
         {canReview && (

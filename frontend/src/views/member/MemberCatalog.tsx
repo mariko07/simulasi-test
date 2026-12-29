@@ -85,45 +85,55 @@ export const MemberCatalog: React.FC<MemberCatalogProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-1">
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Katalog Tryout CBT</h1>
-        <p className="text-xs sm:text-sm text-[#687D78]">
-          Gunakan poin Anda untuk membuka akses paket simulasi ujian yang Anda butuhkan.
-        </p>
-      </div>
+    <div className="space-y-4">
 
       {/* Filter and Search Bar */}
-      <div className="p-5 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          {/* Search Input (6 cols) */}
-          <div className="md:col-span-6 relative">
+      <div className="p-3 rounded-2xl bg-white border border-[#E3ECE7] shadow-2xs">
+        <div className="grid grid-cols-2 lg:grid-cols-12 gap-2">
+          {/* Search Input */}
+          <div className="col-span-2 sm:col-span-1 lg:col-span-4 relative">
             <Search className="w-4 h-4 text-[#687D78] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Cari nama ujian, subtes, materi..."
+              aria-label="Cari paket tryout"
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] focus:outline-none focus:border-[#0F9E9A]"
             />
           </div>
 
-          {/* Type Filter (3 cols) */}
-          <div className="md:col-span-3">
+          {/* Category Filter */}
+          <div className="lg:col-span-3">
             <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as any)}
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              aria-label="Kategori"
               className="w-full px-3 py-2.5 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] bg-white focus:outline-none focus:border-[#0F9E9A]"
             >
-              <option value="all">Semua Tipe (Gratis & Poin)</option>
-              <option value="free">Hanya Tryout Gratis (0 Poin)</option>
-              <option value="paid">Hanya Paket Berpoin</option>
+              <option value="all">Semua Kategori</option>
+              {state.categories.filter(category => category.available).map(category => (
+                <option key={category.id} value={category.id}>{categoryLabels[category.id] || category.name}</option>
+              ))}
             </select>
           </div>
 
-          {/* Sort By (3 cols) */}
-          <div className="md:col-span-3">
+          {/* Type Filter */}
+          <div className="lg:col-span-2">
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as any)}
+              aria-label="Tipe paket"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] bg-white focus:outline-none focus:border-[#0F9E9A]"
+            >
+              <option value="all">Pilih Tipe</option>
+              <option value="free">Free</option>
+              <option value="paid">Berbayar</option>
+            </select>
+          </div>
+
+          {/* Sort By */}
+          <div className="col-span-2 sm:col-span-1 lg:col-span-3">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
@@ -136,31 +146,11 @@ export const MemberCatalog: React.FC<MemberCatalogProps> = ({ onNavigate }) => {
             </select>
           </div>
         </div>
-
-        {/* Category Horizontal Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1">
-          {[{ id: 'all', label: 'Semua Kategori' }, ...state.categories.filter(category => category.available).map(category => ({ id: category.id, label: categoryLabels[category.id] || category.name }))].map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                selectedCategory === cat.id
-                  ? 'bg-[#0F9E9A] text-white shadow-2xs'
-                  : 'bg-[#F8FAF9] text-[#687D78] hover:text-[#304B47] border border-[#E3ECE7]'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Package Grid */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between text-xs text-[#687D78]">
-          <span>Menampilkan <strong>{filteredPackages.length}</strong> paket tryout</span>
-          <span>Saldo Poin Anda: <strong className="text-[#0F9E9A] font-mono">{currentUser.points} Poin</strong></span>
-        </div>
+        <p className="text-xs text-[#687D78]">Menampilkan <strong>{filteredPackages.length}</strong> paket tryout</p>
 
         {filteredPackages.length === 0 ? (
           <div className="p-12 text-center rounded-3xl bg-white border border-[#E3ECE7] space-y-2">
@@ -168,7 +158,7 @@ export const MemberCatalog: React.FC<MemberCatalogProps> = ({ onNavigate }) => {
             <p className="text-xs text-[#687D78]">Coba sesuaikan kata kunci pencarian atau filter kategori Anda.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
             {filteredPackages.map((pkg) => {
               const owned = isPackageOwned(pkg.id);
               return (

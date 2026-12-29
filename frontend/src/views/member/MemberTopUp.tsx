@@ -2,14 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { appStore } from '../../services/store';
 import { businessClient } from '../../services/businessClient';
 import { authClient } from '../../services/authClient';
-import { apiUrl, assetUrl } from '../../services/apiClient';
+import { assetUrl } from '../../services/apiClient';
 import { toast } from '../../services/toast';
 import { isOpenOrder, orderStatusClass, orderStatusLabel, paymentMethodLabel, rupiah } from '../../services/orderStatus';
 import type { Order, PaymentAccount, TopUpPlan } from '../../types';
 import {
   Coins,
   QrCode,
-  Landmark,
   CheckCircle2,
   AlertCircle,
   XCircle,
@@ -17,8 +16,6 @@ import {
   ArrowRight,
   Check,
   Copy,
-  Upload,
-  ImageIcon,
 } from 'lucide-react';
 
 interface MemberTopUpProps {
@@ -46,12 +43,11 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
   const [creating, setCreating] = useState(false);
   const requestKey = useRef(crypto.randomUUID());
   const [selectedPlanId, setSelectedPlanId] = useState<string>('topup-popular');
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     businessClient.plans().then(setPlans).catch(error => setCheckoutError(error instanceof Error ? error.message : 'Gagal memuat paket poin'));
-    businessClient.paymentAccounts().then(list => { setAccounts(list); if (list[0]) setSelectedAccountId(list[0].id); })
+    businessClient.paymentAccounts().then(setAccounts)
       .catch(error => { setAccounts([]); setCheckoutError(error instanceof Error ? error.message : 'Gagal memuat metode pembayaran'); });
   }, []);
 
@@ -59,12 +55,14 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
   const openOrders = myOrders.filter(isOpenOrder);
   const activeOrder = activeOrderId ? myOrders.find(o => o.id === activeOrderId) ?? null : null;
   const selectedPlan = plans.find(p => p.id === selectedPlanId);
+  // The server only offers static QRIS accounts; the first one in the admin's order is used.
+  const qris = accounts?.[0];
 
   const handleCreateOrder = async () => {
-    if (creating || !selectedAccountId) return;
+    if (creating || !qris) return;
     setCreating(true);
     try {
-      const order = await businessClient.createOrder(selectedPlanId, selectedAccountId, requestKey.current);
+      const order = await businessClient.createOrder(selectedPlanId, qris.id, requestKey.current);
       requestKey.current = crypto.randomUUID();
       setCheckoutError('');
       appStore.setBusinessData(await businessClient.memberData());
@@ -75,22 +73,14 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="space-y-10">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Beli & Top Up Poin</h1>
-        <p className="text-xs sm:text-sm text-[#687D78]">
-          Isi saldo poin untuk membuka akses paket simulasi tryout impian Anda.
-        </p>
-      </div>
+    <div className="space-y-5">
 
       {/* Current Balance Banner */}
-      <div className="p-6 rounded-3xl bg-white border border-[#E3ECE7] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
-        <div>
-          <span className="text-xs font-bold text-[#687D78]">Saldo Akun Anda Saat Ini:</span>
-          <div className="flex items-center gap-2 mt-1">
-            <Coins className="w-5 h-5 text-[#0F9E9A]" />
-            <span className="text-3xl font-black text-[#0F9E9A] font-mono tabular-nums">{currentUser.points} Poin</span>
-          </div>
+      <div className="px-4 py-2.5 rounded-2xl bg-white border border-[#E3ECE7] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <Coins className="w-4 h-4 text-[#0F9E9A]" />
+          <span className="text-xs font-bold text-[#687D78]">Saldo Anda:</span>
+          <span className="text-base font-black text-[#0F9E9A] font-mono tabular-nums">{currentUser.points} Poin</span>
         </div>
         <button onClick={() => onNavigate('member-transactions')} className="text-xs font-bold text-[#0F9E9A] hover:underline">
           Lihat Riwayat Transaksi & Ledger →
@@ -110,7 +100,7 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
                   <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${orderStatusClass[o.status]}`}>{orderStatusLabel[o.status]}</span>
                 </div>
                 <button type="button" onClick={() => setActiveOrderId(o.id)} className="shrink-0 px-4 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white text-xs font-bold">
-                  {o.status === 'pending' ? 'Bayar & Upload Bukti' : 'Lihat Detail'}
+                  {o.status === 'pending' ? 'Bayar & Konfirmasi' : 'Lihat Detail'}
                 </button>
               </div>
             ))}
@@ -121,14 +111,14 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
       {/* Step 1: Select Top Up Plan */}
       <div className="space-y-4">
         <h2 className="text-base font-bold text-[#304B47]">1. Pilih Paket Poin</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-4">
           {plans.map((plan) => {
             const isSelected = selectedPlanId === plan.id;
             return (
               <div
                 key={plan.id}
                 onClick={() => setSelectedPlanId(plan.id)}
-                className={`p-5 rounded-3xl border cursor-pointer transition-all flex flex-col justify-between text-center relative ${
+                className={`p-3 sm:p-5 rounded-2xl sm:rounded-3xl border cursor-pointer transition-all flex flex-col justify-between text-center relative ${
                   isSelected ? 'bg-[#F8FAF9] border-[#0F9E9A] ring-2 ring-[#73BDB2]/40 shadow-sm' : 'bg-white border-[#E3ECE7] hover:border-[#A8DDD5]'
                 }`}
               >
@@ -137,7 +127,7 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
                 )}
                 <div className="space-y-3">
                   <p className="text-xs font-bold text-[#687D78] uppercase">{plan.name}</p>
-                  <p className="text-xl font-black text-[#304B47]">{rupiah(plan.rupiahPrice)}</p>
+                  <p className="text-base sm:text-xl font-black text-[#304B47]">{rupiah(plan.rupiahPrice)}</p>
                   <div className="p-3 rounded-2xl bg-white border border-[#E3ECE7] space-y-0.5">
                     <p className="text-2xl font-black text-[#0F9E9A] font-mono tabular-nums">{plan.totalPoints}</p>
                     <p className="text-[11px] font-bold text-[#304B47]">Poin</p>
@@ -157,44 +147,30 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* Step 2: Select bank account or QRIS */}
-      <div className="space-y-4">
-        <h2 className="text-base font-bold text-[#304B47]">2. Pilih Metode Pembayaran</h2>
-        {accounts === null ? (
-          <p className="text-xs text-[#687D78]">Memuat metode pembayaran...</p>
-        ) : accounts.length === 0 ? (
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+      {/* Step 2: How to pay */}
+      <div className="space-y-3">
+        <h2 className="text-base font-bold text-[#304B47]">2. Cara Top Up</h2>
+        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          {[
+            ['Pilih paket', 'Pilih paket poin di atas, lalu klik Buat Order.'],
+            ['Scan QRIS', 'Buka m-banking atau e-wallet, lalu scan QRIS yang muncul.'],
+            ['Bayar nominal persis', 'Ketik nominal sampai 3 digit terakhir (kode unik).'],
+            ['Konfirmasi', 'Klik Konfirmasi Pembayaran. Tidak perlu upload bukti.'],
+            ['Poin masuk', 'Setelah admin mencocokkan, poin bisa dipakai membuka paket.'],
+          ].map(([title, text], index) => (
+            <li key={title} className="p-3 rounded-2xl bg-white border border-[#E3ECE7] flex lg:flex-col gap-2">
+              <span className="w-6 h-6 rounded-full bg-[#0F9E9A] text-white text-xs font-extrabold flex items-center justify-center shrink-0">{index + 1}</span>
+              <div>
+                <p className="text-xs font-bold text-[#304B47]">{title}</p>
+                <p className="text-[11px] text-[#687D78]">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {accounts?.length === 0 && (
+          <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>Metode pembayaran belum tersedia. Silakan hubungi tim bantuan.</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {accounts.map(account => {
-              const Icon = account.type === 'bank' ? Landmark : QrCode;
-              const isSelected = selectedAccountId === account.id;
-              return (
-                <div
-                  key={account.id}
-                  onClick={() => setSelectedAccountId(account.id)}
-                  className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
-                    isSelected ? 'bg-[#E5F5ED] border-[#0F9E9A] shadow-xs' : 'bg-white border-[#E3ECE7] hover:bg-[#F8FAF9]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isSelected ? 'bg-[#0F9E9A] text-white' : 'bg-[#F8FAF9] text-[#687D78] border border-[#E3ECE7]'}`}>
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#304B47]">{account.type === 'bank' ? `Transfer ${account.label}` : `QRIS ${account.label}`}</p>
-                      <p className="text-[11px] text-[#687D78]">a.n. {account.accountHolder}</p>
-                    </div>
-                  </div>
-                  <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? 'border-[#0F9E9A] bg-[#0F9E9A] text-white' : 'border-[#E3ECE7]'}`}>
-                    {isSelected && <Check className="w-3 h-3" />}
-                  </div>
-                </div>
-              );
-            })}
+            <span>QRIS belum tersedia. Silakan hubungi tim bantuan.</span>
           </div>
         )}
       </div>
@@ -204,14 +180,14 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
         <div className="space-y-1 text-center sm:text-left">
           <p className="text-xs text-[#687D78]">Harga Paket:</p>
           <p className="text-2xl font-black text-[#304B47]">{rupiah(selectedPlan?.rupiahPrice ?? 0)}</p>
-          <p className="text-[11px] text-[#687D78]">Nominal transfer akan ditambah kode unik 3 digit untuk verifikasi.</p>
+          <p className="text-[11px] text-[#687D78]">Dibayar lewat QRIS. Nominal ditambah kode unik 3 digit untuk verifikasi.</p>
         </div>
         <button
           onClick={handleCreateOrder}
-          disabled={creating || !selectedPlan || !selectedAccountId}
+          disabled={creating || !selectedPlan || !qris}
           className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-[#0F9E9A] hover:bg-[#0C807D] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm shadow-xs transition-colors flex items-center justify-center gap-2 min-h-[48px]"
         >
-          <span>{creating ? 'Membuat Order...' : 'Buat Order & Lihat Instruksi'}</span>
+          <span>{creating ? 'Membuat Order...' : 'Buat Order & Tampilkan QRIS'}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
@@ -224,36 +200,18 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
 
 const PaymentInstructions: React.FC<{ order: Order; onClose: () => void; onNavigate: (view: string) => void }> = ({ order, onClose, onNavigate }) => {
   const details = order.paymentDetails;
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-  const canUpload = isOpenOrder(order);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
 
-  useEffect(() => {
-    if (!file) { setPreview(''); return; }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = event.target.files?.[0] ?? null;
-    setUploadError('');
-    if (picked && picked.size > 2 * 1024 * 1024) { setUploadError('Ukuran gambar maksimal 2 MB.'); setFile(null); return; }
-    setFile(picked);
-  };
-
-  const handleUpload = async () => {
-    if (!file || uploading) return;
-    setUploading(true);
+  const handleConfirm = async () => {
+    if (confirming) return;
+    setConfirming(true); setConfirmError('');
     try {
-      await businessClient.uploadProof(order.id, file);
-      setFile(null);
+      await businessClient.confirmOrder(order.id);
       await refreshMemberData();
-      toast.success('Bukti transfer terkirim. Admin akan memverifikasi pembayaran Anda.');
-    } catch (error) { setUploadError(error instanceof Error ? error.message : 'Gagal mengunggah bukti'); toast.error(error, 'Gagal mengunggah bukti'); }
-    finally { setUploading(false); }
+      toast.success('Konfirmasi terkirim. Admin akan mencocokkan pembayaran Anda.');
+    } catch (error) { setConfirmError(error instanceof Error ? error.message : 'Gagal mengirim konfirmasi'); toast.error(error, 'Gagal mengirim konfirmasi'); }
+    finally { setConfirming(false); }
   };
 
   return (
@@ -282,7 +240,7 @@ const PaymentInstructions: React.FC<{ order: Order; onClose: () => void; onNavig
         {/* Where to pay */}
         {details && (details.type === 'bank' ? (
           <div className="p-4 rounded-2xl border border-[#E3ECE7] space-y-2 text-xs">
-            <p className="font-bold text-[#304B47] flex items-center gap-2"><Landmark className="w-4 h-4 text-[#0F9E9A]" />Transfer ke rekening {details.label}</p>
+            <p className="font-bold text-[#304B47]">Transfer ke rekening {details.label}</p>
             <div className="flex items-center justify-between gap-2">
               <span className="text-lg font-black font-mono text-[#304B47] tracking-wide">{details.accountNumber}</span>
               <button type="button" onClick={() => copyText((details.accountNumber ?? '').replace(/\D/g, ''), 'Nomor rekening')} className="px-3 py-1.5 rounded-lg border border-[#E3ECE7] text-xs font-bold text-[#304B47] flex items-center gap-1"><Copy className="w-3.5 h-3.5" />Salin</button>
@@ -298,14 +256,14 @@ const PaymentInstructions: React.FC<{ order: Order; onClose: () => void; onNavig
         ))}
 
         {order.status === 'pending' && order.expiresAt && (
-          <p className="text-[11px] text-[#687D78] flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />Bayar dan upload bukti sebelum {formatDateTime(order.expiresAt)}.</p>
+          <p className="text-[11px] text-[#687D78] flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />Bayar dan konfirmasi sebelum {formatDateTime(order.expiresAt)}.</p>
         )}
 
         {/* Status messages */}
         {order.status === 'awaiting_review' && (
           <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-800 flex items-start gap-2">
             <Clock className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>Bukti transfer sudah diterima ({formatDateTime(order.proofUploadedAt)}). Poin akan masuk setelah admin memverifikasi pembayaran.</span>
+            <span>Konfirmasi sudah diterima. Poin akan masuk setelah admin mencocokkan pembayaran Anda.</span>
           </div>
         )}
         {order.status === 'paid' && (
@@ -324,24 +282,14 @@ const PaymentInstructions: React.FC<{ order: Order; onClose: () => void; onNavig
           <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-700">Order kedaluwarsa. Silakan buat order baru.</div>
         )}
 
-        {/* Receipt upload */}
-        {canUpload && (
-          <div className="space-y-2.5 pt-1">
-            <p className="text-xs font-bold text-[#304B47]">{order.hasProof ? 'Ganti Bukti Transfer' : 'Upload Bukti Transfer'}</p>
-            <label className="flex items-center gap-3 p-3 rounded-2xl border border-dashed border-[#A8DDD5] bg-[#F8FAF9] cursor-pointer hover:bg-[#E5F5ED]">
-              <ImageIcon className="w-5 h-5 text-[#0F9E9A] shrink-0" />
-              <span className="text-xs text-[#687D78] truncate">{file ? file.name : 'Pilih foto/screenshot bukti (PNG, JPG, WEBP, maks. 2 MB)'}</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleFile} className="hidden" />
-            </label>
-            {preview && <img src={preview} alt="Pratinjau bukti transfer" className="max-h-56 mx-auto rounded-xl border border-[#E3ECE7]" />}
-            {uploadError && <p role="alert" className="text-xs text-red-700">{uploadError}</p>}
-            <button type="button" onClick={handleUpload} disabled={!file || uploading} className="w-full py-2.5 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs flex items-center justify-center gap-2">
-              <Upload className="w-4 h-4" />{uploading ? 'Mengunggah...' : 'Kirim Bukti Transfer'}
+        {order.status === 'pending' && (
+          <div className="space-y-2">
+            {confirmError && <p role="alert" className="text-xs text-red-700">{confirmError}</p>}
+            <button type="button" onClick={handleConfirm} disabled={confirming} className="w-full py-3 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />{confirming ? 'Mengirim...' : 'Konfirmasi Pembayaran'}
             </button>
+            <p className="text-[11px] text-[#687D78] text-center">Klik setelah pembayaran berhasil.</p>
           </div>
-        )}
-        {order.hasProof && (
-          <a href={apiUrl(businessClient.proofPath(order.id))} target="_blank" rel="noreferrer" className="block text-center text-xs font-bold text-[#0F9E9A] hover:underline">Lihat bukti yang sudah dikirim</a>
         )}
 
         <div className="pt-2 border-t border-[#E3ECE7] flex items-center justify-between">

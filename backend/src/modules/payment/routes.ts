@@ -1,5 +1,6 @@
-// Manual payment: the member transfers to a bank account or pays a static QRIS code set up by the admin,
-// uploads the receipt, and a finance admin approves the order, which credits the points.
+// Manual payment: the member pays a static QRIS code set up by the admin, including a unique code in the
+// amount, then confirms. A finance admin matches the amount with the account mutation and approves the
+// order, which credits the points.
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Hono } from 'hono';
@@ -66,7 +67,9 @@ async function pickUniqueCode(rupiahAmount: number) {
 // --- Member ---
 
 paymentRoutes.get('/plans', async c => c.json({ data: (await getDb().select().from(topUpPlans)).map(plan => ({ ...plan, totalPoints: plan.basePoints + plan.bonusPoints })) }));
-paymentRoutes.get('/accounts', async c => c.json({ data: (await accountsQuery().where(eq(paymentAccounts.isActive, true))).map(accountOutput) }));
+// Members pay by static QRIS only.
+const usableAccount = and(eq(paymentAccounts.isActive, true), eq(paymentAccounts.type, 'qris'));
+paymentRoutes.get('/accounts', async c => c.json({ data: (await accountsQuery().where(usableAccount)).map(accountOutput) }));
 paymentRoutes.get('/orders', async c => c.json({ data: await listOrders(c.get('authUser').id) }));
 
 const orderInput = z.object({ planId: z.string().min(1), paymentAccountId: z.string().min(1), idempotencyKey: z.uuid() });
@@ -81,7 +84,7 @@ paymentRoutes.post('/orders', validate(orderInput), async c => {
     }
     const plan = await db.query.topUpPlans.findFirst({ where: eq(topUpPlans.id, input.planId) });
     if (!plan) return c.json(error('NOT_FOUND', 'Top up plan not found'), 404);
-    const account = await db.query.paymentAccounts.findFirst({ where: and(eq(paymentAccounts.id, input.paymentAccountId), eq(paymentAccounts.isActive, true)) });
+    const account = await db.query.paymentAccounts.findFirst({ where: and(eq(paymentAccounts.id, input.paymentAccountId), usableAccount) });
     if (!account) return c.json(error('NOT_FOUND', 'Payment method not available'), 404);
     const [{ open }] = await db.select({ open: sql<number>`count(*)` }).from(orders).where(and(eq(orders.userId, user.id), inArray(orders.status, OPEN_STATUSES)));
     if (Number(open) >= MAX_OPEN_ORDERS) return c.json(error('TOO_MANY_OPEN_ORDERS', `Finish or wait for your ${MAX_OPEN_ORDERS} open orders before creating another`), 409);
@@ -100,6 +103,19 @@ paymentRoutes.post('/orders', validate(orderInput), async c => {
       return c.json({ data: await findOrderOutput(id) }, 201);
     });
   });
+});
+
+// The member says they have paid; no receipt is needed. The order then waits for an admin and no longer expires.
+paymentRoutes.post('/orders/:id/confirm', async c => {
+  const user = c.get('authUser'); const db = getDb(); const id = c.req.param('id');
+  const mine = and(eq(orders.id, id), eq(orders.userId, user.id));
+  const row = await db.query.orders.findFirst({ where: mine });
+  if (!row) return c.json(error('NOT_FOUND', 'Order not found'), 404);
+  if (row.status === 'pending' && row.expiresAt && row.expiresAt < new Date()) return c.json(error('ORDER_EXPIRED', 'This order has expired, create a new one'), 409);
+  await db.update(orders).set({ status: 'awaiting_review' }).where(and(mine, eq(orders.status, 'pending')));
+  // Confirming twice is harmless; an order that was closed meanwhile is not reopened.
+  if ((await db.query.orders.findFirst({ where: mine }))?.status !== 'awaiting_review') return c.json(error('ORDER_CLOSED', 'This order can no longer be confirmed'), 409);
+  return c.json({ data: await findOrderOutput(id) });
 });
 
 paymentRoutes.post('/orders/:id/proof', async c => {
@@ -157,8 +173,8 @@ export async function settleOrder(orderId: string, status: 'paid' | 'rejected' |
   });
 }
 
-// Unpaid orders without a receipt expire after ORDER_TTL_MS, which frees their unique code.
-// Orders with a receipt wait for the admin and never expire on their own.
+// Unconfirmed orders expire after ORDER_TTL_MS, which frees their unique code.
+// Confirmed orders wait for the admin and never expire on their own.
 export async function expireUnpaidOrders() {
   await getDb().update(orders).set({ status: 'expired' }).where(and(eq(orders.status, 'pending'), lt(orders.expiresAt, new Date())));
 }

@@ -14,13 +14,7 @@ export const MemberMyPackages: React.FC<MemberMyPackagesProps> = ({ onNavigate }
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#304B47]">Paket Tryout Saya</h1>
-          <p className="text-xs sm:text-sm text-[#687D78]">
-            Daftar paket simulasi yang Anda miliki beserta sisa kuota dan masa aktif pengerjaan.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <button
           onClick={() => onNavigate('member-catalog')}
           className="px-4 py-2.5 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white font-bold text-xs shadow-xs transition-colors self-start sm:self-auto flex items-center gap-1.5"
@@ -48,7 +42,7 @@ export const MemberMyPackages: React.FC<MemberMyPackagesProps> = ({ onNavigate }
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
           {userPackages.map((up) => {
             const pkg = state.packages.find(p => p.id === up.packageId);
             if (!pkg) return null;

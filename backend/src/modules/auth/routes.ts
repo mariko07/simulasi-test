@@ -9,12 +9,12 @@ import { attempts, passwordResetTokens, pointLedger, users } from '../../db/sche
 import { allowAuthAttempt, allowRateAttempt, clientIp } from './rate-limit';
 import { mailConfigured, sendPasswordResetEmail } from './mailer';
 import { createSession, readSession, revokeAllSessions, revokeSession } from './session';
-import { publicUser } from './middleware';
+import { publicUser, requireAuth, type AuthEnv } from './middleware';
 import { loadEnv } from '../../config/env';
 import { verifyGoogleCredential } from './google';
 import { requestSurface, roleAllowedOnSurface, splitMode } from './surface';
 
-export const authRoutes = new Hono();
+export const authRoutes = new Hono<AuthEnv>();
 authRoutes.get('/session', async c => {
   const userId = await readSession(c);
   const user = userId ? await getDb().query.users.findFirst({ where: eq(users.id, userId) }) : null;
@@ -108,6 +108,11 @@ authRoutes.post('/google', memberDomainOnly(), validate(z.object({ credential: z
   if (user.status !== 'active') return c.json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'Account is suspended' } }, 403);
   // Staff accounts keep password sign-in only.
   if (user.role !== 'member') return c.json({ error: { code: 'GOOGLE_NOT_ALLOWED', message: 'Staff accounts must sign in with email and password' } }, 403);
+  // An account registered by email takes the Google photo the first time it signs in with Google.
+  if (!user.avatar && profile.picture) {
+    await db.update(users).set({ avatar: profile.picture }).where(eq(users.id, user.id));
+    user = { ...user, avatar: profile.picture };
+  }
   await createSession(c, user.id);
   return c.json({ data: { user: publicUser(user), created } }, created ? 201 : 200);
 });
@@ -160,6 +165,26 @@ authRoutes.post('/password/forgot', validate(z.object({ email })), async c => {
     sendPasswordResetEmail(user.email, user.name, link, RESET_TTL_MINUTES).catch(error => console.error('Password reset email failed:', error));
   }
   return c.json({ data: { sent: true } });
+});
+
+// A wrong current password answers 400, not 401, so the signed-in page does not treat it as an expired session.
+authRoutes.post('/password/change', requireAuth, validate(z.object({ currentPassword: z.string().min(1).max(128), newPassword: password })), async c => {
+  const input = c.req.valid('json'), { id } = c.get('authUser');
+  if (!await allowRateAttempt('password-change', id, 10, 200)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many attempts' } }, 429);
+  const db = getDb();
+  const user = await db.query.users.findFirst({ where: eq(users.id, id) });
+  if (!user || user.email.endsWith('@local.invalid')) return c.json({ error: { code: 'ACCOUNT_REQUIRED', message: 'Register an account first' } }, 403);
+  if (!await Bun.password.verify(input.currentPassword, user.passwordHash)) return c.json({ error: { code: 'WRONG_PASSWORD', message: 'Password lama salah' } }, 400);
+  const passwordHash = await Bun.password.hash(input.newPassword, { algorithm: 'argon2id' });
+  await db.transaction(async tx => {
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, id));
+    // A reset link requested with the old password must not work any more.
+    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, id));
+  });
+  // Every other device is signed out; this one gets a fresh session.
+  await revokeAllSessions(id);
+  await createSession(c, id);
+  return c.json({ data: { changed: true } });
 });
 
 authRoutes.post('/password/reset', validate(z.object({ token: resetToken, password })), async c => {
