@@ -4,11 +4,56 @@ import { isTkp, tkpScoring, type QuestionInput } from './model';
 export type ImportRow = { row: number; question: QuestionInput; issues: string[]; duplicateId?: string; included?: boolean };
 const ids = ['A', 'B', 'C', 'D', 'E'] as const;
 
+type TextPiece = { text: string; x: number; y: number; width: number; height: number };
+
+// Rebuilds the lines of a page as they are seen, top to bottom and left to right. The order inside
+// the file can differ, e.g. a generator that draws the "Skor:" values after everything else.
+// Side-by-side columns would be read across, line by line.
+function joinByPosition(pieces: TextPiece[]) {
+  const lines: { y: number; height: number; pieces: TextPiece[] }[] = [];
+  for (const piece of [...pieces].sort((a, b) => a.y - b.y)) {
+    const line = lines.at(-1);
+    // Half a line of tolerance keeps superscripts and subscripts on their own line of text.
+    if (line && piece.y - line.y <= Math.max(2, Math.max(line.height, piece.height) / 2)) {
+      line.pieces.push(piece);
+      line.height = Math.max(line.height, piece.height);
+    } else lines.push({ y: piece.y, height: piece.height, pieces: [piece] });
+  }
+  return lines.map(line => line.pieces.sort((a, b) => a.x - b.x).reduce((joined, piece, index, sorted) => {
+    const previous = sorted[index - 1];
+    const gap = previous ? piece.x - previous.x - previous.width : 0;
+    const needsSpace = gap > line.height * 0.15 && !/\s$/.test(joined) && !/^\s/.test(piece.text);
+    return `${joined}${needsSpace ? ' ' : ''}${piece.text}`;
+  }, '')).join('\n');
+}
+
+// The parts of a pdf.js document used here; pdf-parse does not type the one it loads.
+type PdfDocument = {
+  numPages: number;
+  getPage(number: number): Promise<{
+    getViewport(options: { scale: number }): { convertToViewportPoint(x: number, y: number): number[] };
+    getTextContent(): Promise<{ items: { str?: string; transform: number[]; width: number; height: number }[] }>;
+  }>;
+};
+
 export async function extractPdfText(data: Uint8Array) {
   const parser = new PDFParse({ data });
   try {
-    const result = await parser.getText();
-    return result.text;
+    // Not parser.getText(): it joins text in content order and has no option to sort it.
+    const document: PdfDocument = await parser['load']();
+    let text = '';
+    for (let number = 1; number <= document.numPages; number++) {
+      const page = await document.getPage(number);
+      const viewport = page.getViewport({ scale: 1 });
+      const { items } = await page.getTextContent();
+      const pieces = items.flatMap(item => {
+        if (!item.str) return [];
+        const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+        return [{ text: item.str, x, y, width: item.width, height: item.height }];
+      });
+      text += `${joinByPosition(pieces)}\n-- ${number} of ${document.numPages} --\n\n`;
+    }
+    return text;
   } finally {
     await parser.destroy();
   }

@@ -26,6 +26,39 @@ it('extracts and parses ordinary and weighted questions from a real PDF', async 
   expect(rows[1].question.options.map(option => option.weight)).toEqual([1, 5, 3, 2, 4]);
 });
 
+// Some PDF generators fill in the score values after the rest of the page has been drawn, so the
+// content order differs from what is visible on the page.
+it('reads lines by their position when the Skor values are drawn last', async () => {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const pages = [
+    [[66, 'B=5, D=4, E=3, C=2, A=1'], [67, 'D=5, E=4, A=3, B=2, C=1']],
+    [[68, 'A=5, C=4, B=3, E=2, D=1']],
+  ] as const;
+  for (const questions of pages) {
+    const page = pdf.addPage([600, 800]);
+    const deferred: (() => void)[] = [];
+    let y = 760;
+    const draw = (line: string, x = 40, at = y) => page.drawText(line, { x, y: at, size: 11, font });
+    for (const [number, scores] of questions) {
+      for (const line of [`Nomor ${number}.`, '[TKP • Pelayanan Publik]', 'Sikap Anda...', ...options, 'Kunci: B', 'Skor:', 'Pembahasan: Skor 5: melayani.']) {
+        draw(line);
+        if (line === 'Skor:') { const at = y; deferred.push(() => draw(scores, 68, at)); }
+        y -= 20;
+      }
+    }
+    deferred.forEach(drawValue => drawValue());
+  }
+  const text = await extractPdfText(await pdf.save());
+  expect(text).toContain('Skor: B=5, D=4, E=3, C=2, A=1');
+  expect(text).toContain('-- 2 of 2 --');
+  const rows = parseQuestionText(text, 'asn', 'Umum', 'Import PDF');
+  expect(rows.map(row => row.row)).toEqual([66, 67, 68]);
+  expect(rows.flatMap(row => row.issues)).toEqual([]);
+  expect(rows.map(row => row.question.options.map(option => option.weight))).toEqual([[1, 5, 2, 4, 3], [3, 2, 1, 5, 4], [5, 3, 4, 1, 2]]);
+  expect(rows.map(row => row.question.explanation)).toEqual(['Skor 5: melayani.', 'Skor 5: melayani.', 'Skor 5: melayani.']);
+});
+
 it('parses "Nomor N." headers, topic labels, page markers and section headings', () => {
   const text = [
     'Drill Kilat TIU', 'BAGIAN 1: HITUNG CEPAT — NOMOR 1 s.d. 2', '2 Butir Soal • Bobot: Benar = 5',
