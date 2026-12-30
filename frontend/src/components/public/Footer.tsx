@@ -10,74 +10,44 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
   return (
-    <footer className="bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white border-t border-[#096B68]/40 pt-8 pb-7">
+    <footer className="bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white border-t border-[#096B68]/40 pt-6 pb-5 md:pt-8 md:pb-7">
       <div className="w-full px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 lg:gap-8 mb-6">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-4 gap-y-5 md:gap-6 lg:gap-8 mb-5 md:mb-6">
           {/* Col 1: Brand & Identity */}
-          <div className="lg:col-span-2 space-y-2.5">
+          <div className="col-span-2 md:col-span-1 lg:col-span-2 space-y-2.5">
             <button
               onClick={() => onNavigate('public-home')}
               className="text-left cursor-pointer hover:opacity-90 transition-opacity"
             >
               <SimulasiTestLogo variant="light" size="md" />
             </button>
-            <p className="text-xs text-[#E6F7F6] leading-relaxed max-w-sm">
+            <p className="hidden sm:block text-xs text-[#E6F7F6] leading-relaxed max-w-sm">
               Platform simulasi ujian online dan tryout CBT modern untuk CPNS, UTBK-SNBT, Kedinasan, LPDP, dan Rekrutmen BUMN. Dilengkapi sistem pembahasan mendalam dan analisis progres belajar.
             </p>
             <div className="p-2.5 rounded-xl bg-white/10 border border-white/20 flex items-start gap-2 text-[11px] text-white backdrop-blur-xs">
               <ShieldCheck className="w-3.5 h-3.5 text-[#FFF1C9] shrink-0 mt-0.5" />
               <span>
-                <strong className="text-white">Informasi Pembayaran:</strong> Simulasi pembayaran hanya tersedia di lingkungan development. Pembayaran nyata menunggu integrasi penyedia pembayaran.
+                <strong className="text-white">Informasi Pembayaran:</strong> Top up poin dibayar lewat QRIS dan diverifikasi manual oleh admin. Poin masuk setelah pembayaran disetujui.
               </span>
             </div>
           </div>
 
           {/* Col 2: Kategori Ujian */}
-          <div className="space-y-2">
+          <div className="order-last col-span-2 md:order-none md:col-span-1 space-y-2">
             <p className="text-[11px] font-bold text-[#C2F0EB] uppercase tracking-wider">
               Kategori Ujian
             </p>
-            <ul className="space-y-1.5 text-xs">
-              <li>
-                <button
-                  onClick={() => onNavigate('public-category-asn')}
-                  className="text-[#E6F7F6] hover:text-white transition-colors"
-                >
-                  ASN & CPNS SKD
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('public-category-kampus')}
-                  className="text-[#E6F7F6] hover:text-white transition-colors"
-                >
-                  UTBK & Masuk PTN
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('public-category-beasiswa')}
-                  className="text-[#E6F7F6] hover:text-white transition-colors"
-                >
-                  Beasiswa LPDP
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('public-category-kerja')}
-                  className="text-[#E6F7F6] hover:text-white transition-colors"
-                >
-                  Psikotes & BUMN
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('public-category-profesi')}
-                  className="text-[#E6F7F6] hover:text-white transition-colors"
-                >
-                  Profesi & UKOM
-                </button>
-              </li>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1.5 md:block md:space-y-1.5 text-xs">
+              {appStore.getState().categories.map((category) => (
+                <li key={category.id}>
+                  <button
+                    onClick={() => onNavigate(`public-category-${category.id}`)}
+                    className="text-left text-[#E6F7F6] hover:text-white transition-colors"
+                  >
+                    {category.name}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -86,7 +56,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
             <p className="text-[11px] font-bold text-[#C2F0EB] uppercase tracking-wider">
               Fitur & Layanan
             </p>
-            <ul className="space-y-1.5 text-xs">
+            <ul className="space-y-1.5 text-xs [&_button]:text-left">
               <li>
                 <button
                   onClick={() => onNavigate('public-keunggulan')}
@@ -143,7 +113,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
             <p className="text-[11px] font-bold text-[#C2F0EB] uppercase tracking-wider">
               Bantuan & Legal
             </p>
-            <ul className="space-y-1.5 text-xs">
+            <ul className="space-y-1.5 text-xs [&_button]:text-left">
               <li>
                 <button
                   onClick={() => onNavigate('public-faq')}

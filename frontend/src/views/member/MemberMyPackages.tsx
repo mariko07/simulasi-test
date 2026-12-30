@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDate } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { FolderCheck, Play, Clock, ArrowRight, BookOpen, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -85,7 +86,7 @@ export const MemberMyPackages: React.FC<MemberMyPackagesProps> = ({ onNavigate }
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#687D78]">Berlaku Hingga:</span>
-                      <span className="font-semibold text-[#304B47]">{up.expiresAt.substring(0, 10)}</span>
+                      <span className="font-semibold text-[#304B47]">{formatDate(up.expiresAt)}</span>
                     </div>
                   </div>
                 </div>

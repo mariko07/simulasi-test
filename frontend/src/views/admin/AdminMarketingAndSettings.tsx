@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { formatDate, formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { businessClient, type PaymentAccountInput } from '../../services/businessClient';
 import { assetUrl } from '../../services/apiClient';
@@ -99,7 +100,7 @@ export const AdminCMSArticles: React.FC<AdminViewsProps> = () => {
                   </td>
                   <td className="p-4 font-semibold text-[#0F9E9A]">{art.category}</td>
                   <td className="p-4 text-[#687D78]">{art.author}</td>
-                  <td className="p-4 text-[#687D78]">{art.publishedAt}</td>
+                  <td className="p-4 text-[#687D78]">{formatDate(art.publishedAt)}</td>
                   <td className="p-4 text-right">
                     <button
                       onClick={() => setEditingArticle(art)}
@@ -321,7 +322,7 @@ export const AdminTickets: React.FC<AdminViewsProps> = () => {
                       {t.status.toUpperCase()}
                     </span>
                   </td>
-                  <td className="p-4 text-[#687D78]">{t.createdAt}</td>
+                  <td className="p-4 text-[#687D78]">{formatDateTime(t.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

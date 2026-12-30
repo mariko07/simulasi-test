@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { appStore } from '../../services/store';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
 import { assetUrl } from '../../services/apiClient';
+import { ScrollProgress } from '../../components/public/ScrollProgress';
+import { useScrollEffects } from '../../hooks/useScrollEffects';
 import { 
   CheckCircle2, 
   ArrowRight, 
@@ -24,6 +26,7 @@ interface KeunggulanPageProps {
 }
 
 export const KeunggulanPage: React.FC<KeunggulanPageProps> = ({ onNavigate, onOpenAuth }) => {
+  const rootRef = useScrollEffects<HTMLDivElement>();
   const state = appStore.getState();
   const packages = state.packages;
   const articles = state.articles.slice(0, 3);
@@ -53,10 +56,12 @@ export const KeunggulanPage: React.FC<KeunggulanPageProps> = ({ onNavigate, onOp
   ];
 
   return (
-    <div className="space-y-10 pb-12 w-full">
+    <div ref={rootRef} className="space-y-10 pb-12 w-full">
+      <ScrollProgress />
+
       {/* HEADER KEUNGGULAN BANNER */}
-      <section className="bg-gradient-to-r from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white py-10 px-4 sm:px-6 lg:px-8 border-b border-[#096B68]/30 overflow-hidden relative">
-        <div className="w-full">
+      <section data-hero className="bg-gradient-to-r from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white py-10 px-4 sm:px-6 lg:px-8 border-b border-[#096B68]/30 overflow-hidden relative">
+        <div data-hero-copy className="w-full">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -267,7 +272,7 @@ export const KeunggulanPage: React.FC<KeunggulanPageProps> = ({ onNavigate, onOp
             { num: '01', title: 'Daftar Akun', desc: 'Daftar gratis dan dapatkan saldo awal sesuai ketentuan akun baru.' },
             { num: '02', title: 'Coba Gratis', desc: 'Uji kemampuan lewat Mini Tryout tanpa biaya untuk mengukur baseline.' },
             { num: '03', title: 'Evaluasi Hasil', desc: 'Pelajari pembahasan mendalam per nomor dan identifikasi kelemahan.' },
-            { num: '04', title: 'Top Up Poin', desc: 'Isi poin mulai Rp10.000 dengan simulasi pembayaran instan.' },
+            { num: '04', title: 'Top Up Poin', desc: 'Isi poin mulai Rp10.000, bayar lewat QRIS dan diverifikasi admin.' },
             { num: '05', title: 'Simulasi Penuh', desc: 'Buka paket master 110 soal dengan kuota 3 attempt dan 30 hari akses.' },
           ].map((step, idx) => (
             <motion.div
@@ -486,13 +491,15 @@ export const KeunggulanPage: React.FC<KeunggulanPageProps> = ({ onNavigate, onOp
             transition={{ duration: 0.65, ease: EASE_PREMIUM }}
             className="min-w-0 overflow-hidden rounded-3xl border border-[#E3ECE7] shadow-sm min-h-[220px] sm:aspect-[16/9] sm:min-h-[260px]"
           >
-            <ImageWithFallback
-              src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80"
-              alt="Kelompok belajar mahasiswa sedang berdiskusi soal simulasi ujian di perpustakaan modern"
-              fallbackCategory="kampus"
-              fallbackText="Komunitas Pejuang Ujian Mandiri"
-              className="w-full h-full object-cover"
-            />
+            <div data-parallax className="w-full h-full">
+              <ImageWithFallback
+                src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80"
+                alt="Kelompok belajar mahasiswa sedang berdiskusi soal simulasi ujian di perpustakaan modern"
+                fallbackCategory="kampus"
+                fallbackText="Komunitas Pejuang Ujian Mandiri"
+                className="w-full h-full object-cover"
+              />
+            </div>
           </motion.div>
 
           <motion.div

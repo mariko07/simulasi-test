@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { formatDate } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { businessClient } from '../../services/businessClient';
 import { authClient } from '../../services/authClient';
@@ -208,7 +209,7 @@ export const MemberDashboard: React.FC<MemberDashboardProps> = ({ onNavigate }) 
                       <div className="overflow-hidden">
                         <p className="text-xs font-bold text-[#304B47] truncate">{p.title}</p>
                         <p className="text-[11px] text-[#687D78]">
-                          {up.maxAttempts - up.attemptsUsed}x kesempatan lagi · Berakhir: {up.expiresAt.substring(0, 10)}
+                          {up.maxAttempts - up.attemptsUsed}x kesempatan lagi · Berakhir: {formatDate(up.expiresAt)}
                         </p>
                       </div>
                       <button

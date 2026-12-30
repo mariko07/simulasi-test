@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../../db/client';
 import { articles, attempts, orders, packages, partnerLeads, pointCorrections, pointLedger, questions, supportTickets, topUpPlans, userPackages, users } from '../../db/schema';
@@ -20,7 +20,7 @@ const ticketOutput = (row: typeof supportTickets.$inferSelect, userName: string,
 
 export const publicBusinessRoutes = new Hono();
 publicBusinessRoutes.get('/articles', async c => c.json({ data: (await getDb().select().from(articles).where(sql`${articles.publishedAt} is not null`).orderBy(sql`${articles.publishedAt} desc`)).map(articleOutput) }));
-publicBusinessRoutes.get('/top-up-plans', async c => c.json({ data: (await getDb().select().from(topUpPlans)).map(plan => ({ ...plan, totalPoints: plan.basePoints + plan.bonusPoints })) }));
+publicBusinessRoutes.get('/top-up-plans', async c => c.json({ data: (await getDb().select().from(topUpPlans).orderBy(asc(topUpPlans.rupiahPrice))).map(plan => ({ ...plan, totalPoints: plan.basePoints + plan.bonusPoints })) }));
 publicBusinessRoutes.post('/leads', validate(z.object({ institutionName: z.string().trim().min(2).max(255), contactPerson: z.string().trim().min(2).max(255), email: z.email().max(255), phone: z.string().max(32).optional(), institutionType: z.enum(['bimbel', 'sekolah', 'universitas', 'perusahaan', 'instansi']), estimatedStudents: z.number().int().min(1).optional(), message: z.string().max(10000).optional() })), async c => {
   const input = c.req.valid('json'), now = new Date(), id = crypto.randomUUID();
   if (!await allowRateAttempt('lead', input.email, 5, 100)) return c.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, 429);

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatDate, formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { businessClient } from '../../services/businessClient';
 import { UserProfile } from '../../types';
@@ -223,7 +224,7 @@ export const AdminMembers: React.FC<AdminMembersProps> = ({ onNavigate }) => {
                       <div key={up.id} className="p-3 rounded-xl bg-white border border-[#E3ECE7] text-xs space-y-1">
                         <p className="font-bold text-[#304B47]">{p?.title || up.packageId}</p>
                         <p className="text-[11px] text-[#687D78]">
-                          {up.attemptsUsed} dari {up.maxAttempts}x digunakan · Exp: {up.expiresAt.substring(0, 10)}
+                          {up.attemptsUsed} dari {up.maxAttempts}x digunakan · Exp: {formatDate(up.expiresAt)}
                         </p>
                       </div>
                     );
@@ -245,7 +246,7 @@ export const AdminMembers: React.FC<AdminMembersProps> = ({ onNavigate }) => {
                       <div key={a.id} className="p-3 rounded-xl bg-white border border-[#E3ECE7] text-xs flex justify-between items-center">
                         <div>
                           <p className="font-bold text-[#304B47] truncate max-w-[200px]">{p?.title}</p>
-                          <p className="text-[11px] text-[#687D78]">{a.completedAt || a.startedAt}</p>
+                          <p className="text-[11px] text-[#687D78]">{formatDateTime(a.completedAt || a.startedAt)}</p>
                         </div>
                         <span className="font-bold font-mono text-[#0F9E9A]">{a.totalScore}/{a.maxScore}</span>
                       </div>

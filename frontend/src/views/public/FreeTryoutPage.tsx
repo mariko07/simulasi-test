@@ -1,6 +1,8 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { appStore, isSignedIn } from '../../services/store';
+import { ScrollProgress } from '../../components/public/ScrollProgress';
+import { useScrollEffects } from '../../hooks/useScrollEffects';
 import { 
   Coins, 
   Clock, 
@@ -20,11 +22,14 @@ interface FreeTryoutPageProps {
 }
 
 export const FreeTryoutPage: React.FC<FreeTryoutPageProps> = ({ onNavigate }) => {
+  const rootRef = useScrollEffects<HTMLDivElement>();
   const state = appStore.getState();
   const freePackages = state.packages.filter(p => p.isFree && p.isPublished);
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-7">
+    <div ref={rootRef} className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-7">
+      <ScrollProgress />
+
       {/* Header */}
       <div className="max-w-2xl space-y-1.5">
         <motion.div

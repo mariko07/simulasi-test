@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { businessClient } from '../../services/businessClient';
 import { 
@@ -168,7 +169,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               <div key={o.id} className="py-3 flex items-center justify-between gap-3 text-xs">
                 <div>
                   <p className="font-bold text-[#304B47]">{o.userName}</p>
-                  <p className="text-[11px] text-[#687D78] font-mono">{o.orderNumber} · {o.createdAt}</p>
+                  <p className="text-[11px] text-[#687D78] font-mono">{o.orderNumber} · {formatDateTime(o.createdAt)}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-[#304B47]">Rp{o.rupiahAmount.toLocaleString('id-ID')}</p>
@@ -207,7 +208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
                   </span>
                 </div>
                 <p className="text-[11px] text-[#687D78] line-clamp-1">{l.description}</p>
-                <p className="text-[10px] text-[#687D78] pt-1">{l.createdAt}</p>
+                <p className="text-[10px] text-[#687D78] pt-1">{formatDateTime(l.createdAt)}</p>
               </div>
             ))}
           </div>

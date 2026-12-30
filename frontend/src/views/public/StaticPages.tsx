@@ -60,7 +60,7 @@ export const FaqPage: React.FC<StaticPageProps> = () => {
     },
     {
       q: 'Bagaimana jika saldo poin saya habis?',
-      a: 'Paket top up yang tersedia ditampilkan pada halaman harga. Simulasi pembayaran tersedia hanya di lingkungan development; pembayaran nyata menunggu integrasi penyedia pembayaran.'
+      a: 'Paket top up yang tersedia ditampilkan pada halaman harga. Pembayaran dilakukan lewat QRIS: bayar sesuai nominal beserta kode uniknya, tekan Konfirmasi Pembayaran, lalu poin masuk setelah disetujui admin.'
     },
     {
       q: 'Apakah naskah soal diupdate secara berkala?',

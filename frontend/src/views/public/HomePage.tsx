@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { appStore, isSignedIn } from '../../services/store';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
+import { ScrollProgress } from '../../components/public/ScrollProgress';
+import { useScrollEffects } from '../../hooks/useScrollEffects';
 import { 
   CheckCircle2, 
   ArrowRight, 
@@ -103,6 +105,7 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) => {
+  const rootRef = useScrollEffects<HTMLDivElement>();
   const state = appStore.getState();
   const currentUser = state.currentUser;
   const signedIn = isSignedIn(currentUser);
@@ -157,18 +160,20 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8 pb-12 w-full">
+    <div ref={rootRef} className="space-y-6 sm:space-y-8 pb-12 w-full">
+      <ScrollProgress />
+
       {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden pt-20 pb-8 sm:pt-22 sm:pb-9 lg:pt-24 lg:pb-10 bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white border-b border-[#096B68]/40">
+      <section data-hero className="relative overflow-hidden pt-20 pb-8 sm:pt-22 sm:pb-9 lg:pt-24 lg:pb-10 bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white border-b border-[#096B68]/40">
         {/* Ambient Organic Gradient Accents */}
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-white/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#38C6C1]/20 rounded-full blur-2xl pointer-events-none translate-y-1/3" />
-        <div className="absolute -top-12 -left-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
+        <div data-hero-glow className="absolute top-0 right-1/4 w-96 h-96 bg-white/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2" />
+        <div data-hero-glow className="absolute bottom-0 left-0 w-80 h-80 bg-[#38C6C1]/20 rounded-full blur-2xl pointer-events-none translate-y-1/3" />
+        <div data-hero-glow className="absolute -top-12 -left-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
 
         <div className="w-full px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-end">
             {/* Left Col: Headline & Value Prop */}
-            <div className="lg:col-span-6 space-y-3.5">
+            <div data-hero-copy className="lg:col-span-6 space-y-3.5">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -264,13 +269,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                   transition={{ duration: 0.7, delay: 0.25, ease: EASE_PREMIUM }}
                   className="overflow-hidden rounded-3xl border-2 border-white/30 shadow-2xl bg-white aspect-[16/11] lg:aspect-[4/3] w-full max-h-[340px] sm:max-h-[380px] lg:max-h-[400px]"
                 >
-                  <ImageWithFallback
-                    src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80"
-                    alt="Peserta sedang mengerjakan simulasi ujian online dengan laptop di meja belajar yang nyaman"
-                    fallbackCategory="asn"
-                    fallbackText="Simulasi Ujian CBT di Laptop"
-                    className="w-full h-full object-cover"
-                  />
+                  <div data-hero-photo className="w-full h-full">
+                    <ImageWithFallback
+                      src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80"
+                      alt="Peserta sedang mengerjakan simulasi ujian online dengan laptop di meja belajar yang nyaman"
+                      fallbackCategory="asn"
+                      fallbackText="Simulasi Ujian CBT di Laptop"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
                 </motion.div>
               </div>
             </div>
@@ -681,7 +688,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                   }`}>
                     <div className="flex items-center justify-center gap-1.5">
                       <Coins className={`w-5 h-5 ${isPopular ? 'text-[#0F9E9A]' : 'text-slate-600'}`} />
-                      <span className="text-2xl font-black text-slate-800 font-mono tabular-nums">
+                      <span data-count className="text-2xl font-black text-slate-800 font-mono tabular-nums">
                         {plan.totalPoints}
                       </span>
                       <span className="text-xs font-bold text-slate-600">Poin</span>
@@ -789,7 +796,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
 
       {/* 5. FINAL CALL TO ACTION (Siap Mengukur Kemampuan Ujian Anda?) */}
       <section className="w-full px-4 sm:px-6 lg:px-8">
-        <div className="p-6 sm:p-8 rounded-2xl bg-[#0F9E9A] text-white text-center space-y-6 relative overflow-hidden shadow-lg">
+        <div data-cta className="p-6 sm:p-8 rounded-2xl bg-[#0F9E9A] text-white text-center space-y-6 relative overflow-hidden shadow-lg">
           <div className="max-w-2xl mx-auto space-y-4">
             <motion.h2
               initial={{ opacity: 0, y: 16 }}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { packageClient } from '../../services/examClient';
 import { masterClient, questionClient, type SubcategoryRecord } from '../../services/masterClient';
@@ -653,7 +654,7 @@ export const AdminPointLedger: React.FC<AdminViewsProps> = () => {
             <tbody className="divide-y divide-[#E3ECE7]">
               {ledgers.map((l) => (
                 <tr key={l.id} className="hover:bg-[#F8FAF9] transition-colors">
-                  <td className="p-4 text-[#687D78]">{l.createdAt}</td>
+                  <td className="p-4 text-[#687D78]">{formatDateTime(l.createdAt)}</td>
                   <td className="p-4 font-bold text-[#304B47]">{l.userName}</td>
                   <td className="p-4">
                     <span className="px-2 py-0.5 rounded-md bg-[#F8FAF9] border border-[#E3ECE7] text-[10px] font-bold text-[#687D78]">

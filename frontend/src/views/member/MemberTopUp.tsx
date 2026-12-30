@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { businessClient } from '../../services/businessClient';
 import { authClient } from '../../services/authClient';
@@ -22,7 +23,6 @@ interface MemberTopUpProps {
   onNavigate: (view: string, param?: string) => void;
 }
 
-const formatDateTime = (iso?: string) => iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
 
 async function copyText(value: string, label: string) {
   try { await navigator.clipboard.writeText(value); toast.success(`${label} disalin`); }

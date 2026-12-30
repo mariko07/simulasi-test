@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { examClient } from '../../services/examClient';
 import { authClient } from '../../services/authClient';
@@ -329,7 +330,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ packageId, attemptId, onExit
                 <span className="text-base text-[#687D78]">/ {currentAttempt.maxScore}</span>
               </div>
               <p className="text-xs text-[#687D78]">
-                Diselesaikan pada: {currentAttempt.completedAt || 'Baru saja'}
+                Diselesaikan pada: {currentAttempt.completedAt ? formatDateTime(currentAttempt.completedAt) : 'Baru saja'}
               </p>
             </div>
 

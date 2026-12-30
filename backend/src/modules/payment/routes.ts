@@ -66,7 +66,7 @@ async function pickUniqueCode(rupiahAmount: number) {
 
 // --- Member ---
 
-paymentRoutes.get('/plans', async c => c.json({ data: (await getDb().select().from(topUpPlans)).map(plan => ({ ...plan, totalPoints: plan.basePoints + plan.bonusPoints })) }));
+paymentRoutes.get('/plans', async c => c.json({ data: (await getDb().select().from(topUpPlans).orderBy(asc(topUpPlans.rupiahPrice))).map(plan => ({ ...plan, totalPoints: plan.basePoints + plan.bonusPoints })) }));
 // Members pay by static QRIS only.
 const usableAccount = and(eq(paymentAccounts.isActive, true), eq(paymentAccounts.type, 'qris'));
 paymentRoutes.get('/accounts', async c => c.json({ data: (await accountsQuery().where(usableAccount)).map(accountOutput) }));

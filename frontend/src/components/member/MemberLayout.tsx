@@ -68,20 +68,20 @@ export const MemberLayout: React.FC<MemberLayoutProps> = ({ currentView, onNavig
   return (
     <div className={`min-h-screen bg-white text-[#304B47] flex flex-col md:flex-row ${dark ? 'theme-dark' : ''}`}>
       {/* 1. Desktop & Tablet Sidebar */}
-      <aside id="member-sidebar" className={`hidden ${sidebarHidden ? '' : 'md:flex'} flex-col w-64 lg:w-72 bg-[#0F9E9A] border-r border-[#096B68]/40 text-white shrink-0 sticky top-0 h-screen overflow-y-auto`}>
+      <aside id="member-sidebar" className={`hidden ${sidebarHidden ? '' : 'md:flex'} flex-col w-52 lg:w-56 bg-[#0F9E9A] border-r border-[#096B68]/40 text-white shrink-0 sticky top-0 h-screen overflow-y-auto`}>
         {/* Brand Area */}
-        <div className="p-6 border-b border-white/15 flex items-center justify-between">
+        <div className="px-4 py-4 border-b border-white/15 flex items-center justify-between">
           <button
             onClick={() => onNavigate('public-home')}
             className="hover:opacity-90 transition-opacity cursor-pointer text-left"
             aria-label="ZonaTest.id Beranda"
           >
-            <SimulasiTestLogo variant="light" size="md" />
+            <SimulasiTestLogo variant="light" size="sm" />
           </button>
         </div>
 
         {/* Navigation Menu */}
-        <nav className="flex-1 p-4 space-y-1">
+        <nav className="flex-1 p-3 space-y-1">
           {menuItems.map((item) => {
             const Icon = item.icon;
             const isActive = currentView === item.id;

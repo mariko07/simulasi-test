@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
+import { formatDate } from '../../services/dateFormat';
 import { motion } from 'motion/react';
 import { appStore } from '../../services/store';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
 import { assetUrl } from '../../services/apiClient';
+import { ScrollProgress } from '../../components/public/ScrollProgress';
+import { useScrollEffects } from '../../hooks/useScrollEffects';
 import { ChevronRight, ArrowRight, BookOpen, Clock, Tag } from 'lucide-react';
 
 const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const;
@@ -12,6 +15,7 @@ interface ArticlesPageProps {
 }
 
 export const ArticlesPage: React.FC<ArticlesPageProps> = ({ onNavigate }) => {
+  const rootRef = useScrollEffects<HTMLDivElement>();
   const state = appStore.getState();
   const [selectedTag, setSelectedTag] = useState<string>('Semua');
 
@@ -22,7 +26,9 @@ export const ArticlesPage: React.FC<ArticlesPageProps> = ({ onNavigate }) => {
     : state.articles.filter(a => a.tags.some(t => t.toLowerCase().includes(selectedTag.toLowerCase())));
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-7">
+    <div ref={rootRef} className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-7">
+      <ScrollProgress />
+
       {/* Header */}
       <div className="max-w-2xl space-y-1.5">
         <motion.span
@@ -120,7 +126,7 @@ export const ArticlesPage: React.FC<ArticlesPageProps> = ({ onNavigate }) => {
             </div>
 
             <div className="p-4 sm:p-6 pt-0 text-xs font-bold text-[#0F9E9A] flex items-center justify-between border-t border-[#E3ECE7]/50 pt-3">
-              <span className="text-[#687D78] font-normal">{art.publishedAt}</span>
+              <span className="text-[#687D78] font-normal">{formatDate(art.publishedAt)}</span>
               <span className="flex items-center gap-1">
                 Baca Artikel <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-200" />
               </span>
@@ -138,12 +144,15 @@ interface ArticleDetailPageProps {
 }
 
 export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ articleId, onNavigate }) => {
+  const rootRef = useScrollEffects<HTMLDivElement>();
   const state = appStore.getState();
   const article = state.articles.find(a => a.id === articleId) || state.articles[0];
   const relatedArticles = state.articles.filter(a => a.id !== article.id).slice(0, 3);
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+    <div ref={rootRef} className="w-full px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+      <ScrollProgress />
+
       {/* Breadcrumb */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -174,7 +183,7 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ articleId,
         <div className="flex items-center gap-3 text-xs text-[#687D78] pt-2 border-b border-[#E3ECE7] pb-4">
           <span className="font-semibold text-[#304B47]">Penulis: {article.author}</span>
           <span>·</span>
-          <span>Dipublikasikan: {article.publishedAt}</span>
+          <span>Dipublikasikan: {formatDate(article.publishedAt)}</span>
           <span>·</span>
           <span>{article.readTimeMinutes} menit baca</span>
         </div>
@@ -187,11 +196,13 @@ export const ArticleDetailPage: React.FC<ArticleDetailPageProps> = ({ articleId,
         transition={{ duration: 0.65, delay: 0.22, ease: EASE_PREMIUM }}
         className="overflow-hidden rounded-2xl border border-[#E3ECE7] aspect-[16/9] bg-[#F8FAF9] shadow-xs"
       >
-        <ImageWithFallback
-          src={assetUrl(article.imageUrl)}
-          alt={article.title}
-          className="w-full h-full object-cover"
-        />
+        <div data-parallax className="w-full h-full">
+          <ImageWithFallback
+            src={assetUrl(article.imageUrl)}
+            alt={article.title}
+            className="w-full h-full object-cover"
+          />
+        </div>
       </motion.div>
 
       {/* Article Summary Box */}
