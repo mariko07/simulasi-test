@@ -159,7 +159,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
   };
 
   return (
-    <div ref={rootRef} className="space-y-6 sm:space-y-8 pb-12 w-full">
+    <div ref={rootRef} className="space-y-6 sm:space-y-8 w-full">
       <ScrollProgress />
 
       {/* 1. HERO SECTION: one message, one main action, a readable product shot */}
@@ -756,53 +756,66 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
         </motion.div>
       </section>
 
-      {/* 5. FINAL CALL TO ACTION, with a photo inviting the visitor */}
-      <section className="w-full px-4 sm:px-6 lg:px-8">
-        <div data-cta className="grid grid-cols-1 md:grid-cols-[2fr_3fr] max-w-5xl mx-auto rounded-2xl bg-[#0F9E9A] text-white overflow-hidden shadow-lg">
-          <div className="flex items-end justify-center bg-[#E6F7F6] pt-2">
-            <InvitePhoto signedIn={signedIn} className="w-full max-w-[230px] sm:max-w-[260px] h-auto" />
-          </div>
+      {/* 5. FINAL CALL TO ACTION: fills the screen below the navbar, with a photo inviting the visitor */}
+      <section data-cta className="relative w-full min-h-[calc(100svh-3.5rem)] flex overflow-hidden bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-32 -right-24 w-[28rem] h-[28rem] rounded-full bg-white/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 w-[32rem] h-[32rem] rounded-full bg-[#F7B538]/15 blur-3xl" />
 
-          <div className="flex flex-col justify-center items-center md:items-start text-center md:text-left gap-2.5 p-5 sm:p-6 lg:px-9">
+        <div className="relative w-full max-w-7xl mx-auto flex flex-col lg:grid lg:grid-cols-2 lg:gap-10 px-4 sm:px-6 lg:px-8 pt-7 sm:pt-14 lg:pt-8">
+          <div className="flex flex-col justify-center items-center lg:items-start text-center lg:text-left gap-4 sm:gap-5 lg:order-2 lg:pb-8">
             <motion.h2
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.55, ease: EASE_PREMIUM }}
-              className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight leading-tight text-balance"
+              className="text-3xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight leading-[1.1] text-balance"
             >
-              Siap Mengukur Kemampuan Ujian Anda?
+              Siap Mengukur <span className="text-[#FFE08A]">Kemampuan Ujian</span> Anda?
             </motion.h2>
             <motion.p
               initial={{ opacity: 0 }}
               whileInView={{ opacity: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.55, delay: 0.15, ease: EASE_PREMIUM }}
-              className="text-white/90 text-[13px] sm:text-sm leading-relaxed max-w-md"
+              className="text-white/90 text-sm sm:text-lg leading-relaxed max-w-xl"
             >
               Mulai latihan dengan Mini Tryout Gratis 10 butir soal bertimer sekarang, atau pilih paket latihan sesuai target ujian Anda.
             </motion.p>
+
+            <ul className="flex flex-wrap justify-center lg:justify-start gap-2 text-xs sm:text-[13px] font-semibold">
+              {['10 soal gratis', 'Pengerjaan bertimer', 'Pembahasan setelah ujian'].map((item) => (
+                <li key={item} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/20">
+                  <CheckCircle2 className="w-4 h-4 text-[#FFE08A] shrink-0" />
+                  {item}
+                </li>
+              ))}
+            </ul>
 
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.28, ease: EASE_PREMIUM }}
-              className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1"
+              className="flex flex-col sm:flex-row w-full sm:w-auto gap-3 pt-1"
             >
               <button
                 onClick={() => signedIn ? onNavigate(currentUser.role === 'member' ? 'member-dashboard' : 'admin-dashboard') : onOpenAuth('register')}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8FAF9] text-[#0F9E9A] font-extrabold text-sm shadow-md hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                className="px-7 py-3.5 rounded-2xl bg-white hover:bg-[#F8FAF9] text-[#0F9E9A] font-extrabold text-sm sm:text-base shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
                 {signedIn ? 'Buka Dashboard Saya' : 'Daftar & Klaim 35 Poin'}
               </button>
               <button
                 onClick={() => onNavigate('public-free-tryout')}
-                className="px-4 py-2.5 rounded-xl bg-[#0C807D] hover:bg-[#095C5A] text-white font-bold text-sm border border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                className="px-7 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm sm:text-base border border-white/30 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
                 Coba Tryout Gratis
               </button>
             </motion.div>
+          </div>
+
+          {/* Sits on the bottom edge; the height limit keeps it on screen on short windows. */}
+          <div className="flex-1 flex items-end justify-center pt-3 lg:order-1 lg:pt-0">
+            <InvitePhoto signedIn={signedIn} className="w-full h-auto max-w-[min(24rem,40svh)] lg:max-w-[min(100%,calc(100svh-6rem))]" />
           </div>
         </div>
       </section>
