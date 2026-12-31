@@ -5,6 +5,7 @@ import { packageClient } from '../../services/examClient';
 import { masterClient, questionClient, type SubcategoryRecord } from '../../services/masterClient';
 import { businessClient } from '../../services/businessClient';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { PackageLabels, tierLabels, tierOrder } from '../../components/common/PackageLabels';
 import { toast } from '../../services/toast';
 import { apiUrl } from '../../services/apiClient';
 import { orderStatusClass, orderStatusLabel, paymentMethodLabel, rupiah } from '../../services/orderStatus';
@@ -20,7 +21,9 @@ import {
   X, 
   Clock, 
   Coins, 
-  ShieldCheck 
+  ShieldCheck,
+  Edit,
+  Trash2
 } from 'lucide-react';
 
 interface AdminViewsProps {
@@ -41,7 +44,11 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
   useEffect(() => { setSubcategoryFilter('all'); }, [editingPkg?.id, editingPkg?.categoryId]);
 
   const categoryName = (id: string) => state.categories.find(item => item.id === id)?.name ?? id;
-  const shownQuestions = availableQuestions.filter(q => ['approved', 'published'].includes(q.status) && (subcategoryFilter === 'all' || q.subcategoryId === subcategoryFilter));
+  // Mirrors the server rules: free < paid < premium, and a subcategory package keeps to its subcategory
+  const packageTier = !editingPkg?.pointsCost && editingPkg?.pointsCost !== undefined ? 'free' : editingPkg?.isPremium ? 'premium' : 'paid';
+  const fits = (q: (typeof availableQuestions)[number]) => tierOrder.indexOf(q.tier ?? 'paid') <= tierOrder.indexOf(packageTier) && (!editingPkg?.subcategoryId || q.subcategoryId === editingPkg.subcategoryId);
+  const shownQuestions = availableQuestions.filter(q => ['approved', 'published'].includes(q.status) && fits(q) && (!!editingPkg?.subcategoryId || subcategoryFilter === 'all' || q.subcategoryId === subcategoryFilter));
+  const misfitIds = availableQuestions.filter(q => editingPkg?.questionIds?.includes(q.id) && !fits(q)).map(q => q.id);
   const selectedIds = editingPkg?.questionIds ?? [];
   const allShownSelected = shownQuestions.length > 0 && shownQuestions.every(q => selectedIds.includes(q.id));
   const toggleShown = () => {
@@ -57,6 +64,8 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       categoryId: state.categories.find(category => category.id === 'asn')?.id || state.categories[0]?.id,
       description: '',
       pointsCost: 20,
+      isPremium: false,
+      subcategoryId: null,
       durationMinutes: 90,
       totalQuestions: 50,
       accessDays: 30,
@@ -74,7 +83,7 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
     e.preventDefault();
     if (!editingPkg || !editingPkg.title) return;
     try {
-      const input = { ...editingPkg, slug: editingPkg.slug || editingPkg.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), totalQuestions: editingPkg.id ? editingPkg.totalQuestions : (editingPkg.questionIds?.length || 0), questionIds: editingPkg.questionIds || [], tags: editingPkg.tags || [], scoring: editingPkg.scoring || {}, syllabus: editingPkg.syllabus || [], isFeatured: !!editingPkg.isFeatured, isUpcoming: !!editingPkg.isUpcoming } as ExamPackage;
+      const input = { ...editingPkg, slug: editingPkg.slug || editingPkg.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), totalQuestions: editingPkg.id ? editingPkg.totalQuestions : (editingPkg.questionIds?.length || 0), questionIds: editingPkg.questionIds || [], tags: editingPkg.tags || [], scoring: editingPkg.scoring || {}, syllabus: editingPkg.syllabus || [], isFeatured: !!editingPkg.isFeatured, isUpcoming: !!editingPkg.isUpcoming, subcategoryId: editingPkg.subcategoryId || null, isPremium: !!editingPkg.isPremium && (editingPkg.pointsCost ?? 0) > 0 } as ExamPackage;
       if (editingPkg.id) await packageClient.update(editingPkg.id, input); else await packageClient.create(input);
       toast.success(editingPkg.id ? 'Paket berhasil diperbarui' : 'Paket berhasil ditambahkan');
       setAdminPackages(await packageClient.adminList());
@@ -106,47 +115,51 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAF9] border-b border-[#E3ECE7] text-[#687D78] font-bold">
               <tr>
-                <th className="p-4">Nama Paket</th>
-                <th className="p-4">Kategori</th>
-                <th className="p-4">Harga Poin</th>
-                <th className="p-4">Soal & Durasi</th>
-                <th className="p-4">Aturan Akses</th>
-                <th className="p-4">Status</th>
-                <th className="p-4 text-right">Aksi</th>
+                <th className="px-4 py-3">Nama Paket</th>
+                <th className="px-3 py-3">Kategori</th>
+                <th className="px-3 py-3">Harga</th>
+                <th className="px-3 py-3 whitespace-nowrap">Soal & Durasi</th>
+                <th className="px-3 py-3 whitespace-nowrap">Aturan Akses</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3 w-24 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3ECE7]">
               {packages.map((p) => (
                 <tr key={p.id} className="hover:bg-[#F8FAF9] transition-colors">
-                  <td className="p-4">
-                    <p className="font-bold text-[#304B47]">{p.title}</p>
-                    <p className="text-[11px] text-[#687D78] line-clamp-1">{p.description}</p>
+                  <td className="px-4 py-3 min-w-[220px] max-w-md">
+                    <p className="font-bold text-[#304B47] line-clamp-2">{p.title}</p>
+                    <div className="my-0.5 empty:hidden"><PackageLabels pkg={p} /></div>
+                    <p className="text-[11px] text-[#687D78] line-clamp-1" title={p.description}>{p.description}</p>
                   </td>
-                  <td className="p-4 uppercase text-[#0F9E9A] font-bold">{categoryName(p.categoryId)}</td>
-                  <td className="p-4 font-mono font-bold text-[#0F9E9A]">
-                    {p.pointsCost === 0 ? 'Gratis (0)' : `${p.pointsCost} Poin`}
+                  <td className="px-3 py-3 max-w-[180px] text-[#304B47] font-semibold">{categoryName(p.categoryId)}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${p.pointsCost === 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-[#FFF1C9] text-[#8A5A12]'}`}>{p.pointsCost === 0 ? 'Gratis' : `${p.pointsCost} Poin`}</span>
                   </td>
-                  <td className="p-4 text-[#687D78]">
-                    {p.totalQuestions} Soal · {p.durationMinutes}m
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <span className="block font-bold text-[#304B47]">{p.totalQuestions} Soal</span>
+                    <span className="text-[11px] text-[#687D78]">{p.durationMinutes} menit</span>
                   </td>
-                  <td className="p-4 text-[#687D78]">
-                    {p.accessDays} Hari · {p.maxAttempts}x Kuota
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <span className="block font-bold text-[#304B47]">{p.accessDays} Hari</span>
+                    <span className="text-[11px] text-[#687D78]">{p.maxAttempts}x kuota</span>
                   </td>
-                  <td className="p-4">
+                  <td className="px-3 py-3 whitespace-nowrap">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       p.isPublished ? 'bg-[#E5F5ED] text-[#0F9E9A]' : 'bg-gray-100 text-gray-600'
                     }`}>
                       {p.isPublished ? 'Published' : 'Draft'}
                     </span>
                   </td>
-                  <td className="p-4 text-right">
-                    <button
-                      onClick={() => setEditingPkg(p)}
-                      className="px-3 py-1.5 rounded-lg border border-[#E3ECE7] hover:bg-[#F8FAF9] text-[#304B47] font-bold"
-                    >
-                      Kelola
-                    </button>
-                    <button onClick={() => setDeletingPkg(p)} className="ml-2 px-3 py-1.5 rounded-lg border border-[#E3ECE7] text-red-600 font-bold">Hapus</button>
+                  <td className="px-3 py-3">
+                    <div className="flex items-center justify-center gap-1.5">
+                      <button type="button" onClick={() => setEditingPkg(p)} aria-label="Kelola" title="Kelola" className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#E3ECE7] text-[#0F9E9A] hover:bg-[#E5F5ED] hover:border-[#A8DDD5] transition-colors">
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                      <button type="button" onClick={() => setDeletingPkg(p)} aria-label="Hapus" title="Hapus" className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#E3ECE7] text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -188,7 +201,7 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                   <label className="block font-bold text-[#304B47] mb-1">Kategori</label>
                   <select
                     value={editingPkg.categoryId}
-                    onChange={(e) => setEditingPkg({ ...editingPkg, categoryId: e.target.value as CategoryId })}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, categoryId: e.target.value as CategoryId, subcategoryId: null })}
                     className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]"
                   >
                     {state.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
@@ -204,6 +217,20 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                     className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7]"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#304B47] mb-1">Subkategori</label>
+                  <select aria-label="Subkategori paket" value={editingPkg.subcategoryId ?? ''} onChange={e => setEditingPkg({ ...editingPkg, subcategoryId: e.target.value || null })} className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">
+                    <option value="">Semua subkategori</option>
+                    {subcategories.filter(item => item.categoryId === editingPkg.categoryId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </div>
+                <label className={`flex items-center gap-2 self-end px-3 py-2 rounded-xl border font-bold ${editingPkg.pointsCost === 0 ? 'border-[#E3ECE7] text-[#687D78]' : 'border-amber-300 bg-amber-50 text-amber-900 cursor-pointer'}`}>
+                  <input type="checkbox" checked={!!editingPkg.isPremium && editingPkg.pointsCost !== 0} disabled={editingPkg.pointsCost === 0} onChange={e => setEditingPkg({ ...editingPkg, isPremium: e.target.checked })} />
+                  Paket Premium (soal terbaru)
+                </label>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
@@ -262,8 +289,13 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
 
               <div className="space-y-2 border-t border-[#E3ECE7] pt-3">
                 <label className="block font-bold text-[#304B47]">Soal Paket ({editingPkg.questionIds?.length || 0} dipilih)</label>
+                <p className="text-[11px] text-[#687D78]">Paket ini berjenis <strong>{tierLabels[packageTier]}</strong>: hanya soal berjenis {tierOrder.slice(0, tierOrder.indexOf(packageTier) + 1).map(tier => tierLabels[tier]).join(', ')} yang bisa dipilih.</p>
+                {misfitIds.length > 0 && <div role="alert" className="p-3 rounded-xl bg-[#FFE5D6] border border-[#FBD38D] text-[#9C4A12] flex items-center justify-between gap-3">
+                  <span>{misfitIds.length} soal terpilih tidak sesuai jenis atau subkategori paket ini.</span>
+                  <button type="button" onClick={() => setEditingPkg({ ...editingPkg, questionIds: selectedIds.filter(id => !misfitIds.includes(id)) })} className="px-3 py-1.5 rounded-lg bg-white border border-[#FBD38D] font-bold whitespace-nowrap">Keluarkan</button>
+                </div>}
                 <div className="flex gap-2">
-                  <select aria-label="Filter soal paket per subkategori" value={subcategoryFilter} onChange={e => setSubcategoryFilter(e.target.value)} className="flex-1 px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">
+                  <select aria-label="Filter soal paket per subkategori" disabled={!!editingPkg.subcategoryId} value={subcategoryFilter} onChange={e => setSubcategoryFilter(e.target.value)} className="flex-1 px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">
                     <option value="all">Semua soal</option>
                     {subcategories.filter(item => item.categoryId === editingPkg.categoryId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
@@ -274,7 +306,7 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                   {shownQuestions.map(q => (
                     <label key={q.id} className="flex items-start gap-2 text-[#304B47] cursor-pointer">
                       <input type="checkbox" checked={editingPkg.questionIds?.includes(q.id) || false} onChange={e => setEditingPkg({ ...editingPkg, questionIds: e.target.checked ? [...(editingPkg.questionIds || []), q.id] : (editingPkg.questionIds || []).filter(id => id !== q.id) })} />
-                      <span>{categoryName(q.categoryId)} · {subcategories.find(item => item.id === q.subcategoryId)?.name ?? 'Tanpa subkategori'} · {q.section} · {q.text}</span>
+                      <span>{categoryName(q.categoryId)} · {subcategories.find(item => item.id === q.subcategoryId)?.name ?? 'Tanpa subkategori'} · {q.section} · {tierLabels[q.tier ?? 'paid']} · {q.text}</span>
                     </label>
                   ))}
                 </div>

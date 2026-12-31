@@ -40,8 +40,11 @@ export interface QuestionOption {
   weight?: number; // For TKP scale or points
 }
 
+export type QuestionTier = 'free' | 'paid' | 'premium';
+
 export interface Question {
   id: string;
+  tier?: QuestionTier;
   categoryId: CategoryId;
   subcategoryId?: string | null;
   imageUrl?: string | null;
@@ -69,6 +72,9 @@ export interface ExamSection {
 
 export interface ExamPackage {
   id: string;
+  subcategoryId?: string | null;
+  subcategoryName?: string;
+  isPremium?: boolean;
   title: string;
   slug: string;
   categoryId: CategoryId;

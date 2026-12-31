@@ -3,10 +3,11 @@ import { zValidator } from '@hono/zod-validator';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../../db/client';
-import { categories, packageQuestions, questions, subcategories } from '../../db/schema';
+import { categories, packageQuestions, packages, questions, subcategories } from '../../db/schema';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/middleware';
 import { hasPermission } from '../auth/permissions';
-import { questionHash, questionInput, toQuestion } from './model';
+import { questionHash, questionInput, tierRank, tierSchema, toQuestion, type Tier } from './model';
+import { packageTier } from '../packages/model';
 
 export const questionRoutes = new Hono<AuthEnv>();
 questionRoutes.use('*', requireAuth);
@@ -24,6 +25,11 @@ async function referenceError(categoryId: string, subcategoryId?: string | null)
   }
   return null;
 }
+
+// Packages that hold any of these questions, to keep their contents within the package rules.
+const packagesUsing = (ids: string[]) =>
+  getDb().select({ questionId: packageQuestions.questionId, pointsCost: packages.pointsCost, isPremium: packages.isPremium, subcategoryId: packages.subcategoryId })
+    .from(packageQuestions).innerJoin(packages, eq(packages.id, packageQuestions.packageId)).where(inArray(packageQuestions.questionId, ids));
 
 function canSave(role: typeof questions.$inferSelect['status'] | string, userRole: AuthEnv['Variables']['authUser']['role']) {
   return ['approved', 'published'].includes(role) ? hasPermission(userRole, 'questions:review') : hasPermission(userRole, 'questions:write');
@@ -45,7 +51,7 @@ questionRoutes.post('/', validateQuestion, async c => {
   const hash = questionHash(input.categoryId, input.text, input);
   if (await getDb().query.questions.findFirst({ where: and(eq(questions.categoryId, input.categoryId), eq(questions.sourceHash, hash)) })) return c.json({ error: { code: 'DUPLICATE_QUESTION', message: 'Question already exists' } }, 409);
   const id = crypto.randomUUID();
-  await getDb().insert(questions).values({ id, categoryId: input.categoryId, subcategoryId: input.subcategoryId, section: input.section, subTopic: input.subTopic, body: input.text, imageUrl: input.imageUrl, options: input.options, sourceHash: hash, correctOptionId: input.correctOptionId, explanation: input.explanation, pointsCorrect: input.options.find(option => option.id === input.correctOptionId)?.weight ?? input.pointsCorrect, pointsWrong: input.pointsWrong, status: input.status, reviewerNotes: input.reviewerNotes, version: 1, updatedAt: new Date() });
+  await getDb().insert(questions).values({ id, tier: input.tier ?? 'paid', categoryId: input.categoryId, subcategoryId: input.subcategoryId, section: input.section, subTopic: input.subTopic, body: input.text, imageUrl: input.imageUrl, options: input.options, sourceHash: hash, correctOptionId: input.correctOptionId, explanation: input.explanation, pointsCorrect: input.options.find(option => option.id === input.correctOptionId)?.weight ?? input.pointsCorrect, pointsWrong: input.pointsWrong, status: input.status, reviewerNotes: input.reviewerNotes, version: 1, updatedAt: new Date() });
   return c.json({ data: toQuestion((await getDb().query.questions.findFirst({ where: eq(questions.id, id) }))!) }, 201);
 });
 const approval = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(5000) });
@@ -77,6 +83,16 @@ questionRoutes.post('/bulk-status', bulk(z.object({ ids: bulkIds, status: questi
   if (targets.length) await getDb().update(questions).set({ status, version: sql`${questions.version} + 1`, updatedAt: new Date() }).where(inArray(questions.id, targets));
   return c.json({ data: { updatedCount: targets.length, skippedInPackage: changing.length - targets.length } });
 });
+questionRoutes.post('/bulk-tier', requirePermission('questions:write'), bulk(z.object({ ids: bulkIds, tier: tierSchema })), async c => {
+  const { ids, tier } = c.req.valid('json');
+  const found = await getDb().select({ id: questions.id, status: questions.status, tier: questions.tier }).from(questions).where(inArray(questions.id, ids));
+  if (found.some(row => ['approved', 'published'].includes(row.status)) && !hasPermission(c.get('authUser').role, 'questions:review')) return c.json({ error: { code: 'FORBIDDEN', message: 'Insufficient permission for question status' } }, 403);
+  const locked = new Set((await packagesUsing(ids)).filter(use => tierRank(tier) > tierRank(packageTier(use))).map(use => use.questionId));
+  const changing = found.filter(row => row.tier !== tier);
+  const targets = changing.filter(row => !locked.has(row.id)).map(row => row.id);
+  if (targets.length) await getDb().update(questions).set({ tier, version: sql`${questions.version} + 1`, updatedAt: new Date() }).where(inArray(questions.id, targets));
+  return c.json({ data: { updatedCount: targets.length, skippedInPackage: changing.length - targets.length } });
+});
 questionRoutes.post('/bulk-delete', requirePermission('questions:delete'), bulk(z.object({ ids: bulkIds })), async c => {
   const { ids } = c.req.valid('json');
   const found = await getDb().select({ id: questions.id, status: questions.status }).from(questions).where(inArray(questions.id, ids));
@@ -97,7 +113,11 @@ questionRoutes.put('/:id', validateQuestion, async c => {
   const hash = questionHash(input.categoryId, input.text, input);
   const duplicate = await getDb().query.questions.findFirst({ where: and(eq(questions.categoryId, input.categoryId), eq(questions.sourceHash, hash)) });
   if (duplicate && duplicate.id !== id) return c.json({ error: { code: 'DUPLICATE_QUESTION', message: 'Question already exists' } }, 409);
-  await getDb().update(questions).set({ categoryId: input.categoryId, subcategoryId: input.subcategoryId, section: input.section, subTopic: input.subTopic, body: input.text, imageUrl: input.imageUrl, options: input.options, sourceHash: hash, correctOptionId: input.correctOptionId, explanation: input.explanation, pointsCorrect: input.options.find(option => option.id === input.correctOptionId)?.weight ?? input.pointsCorrect, pointsWrong: input.pointsWrong, status: input.status, reviewerNotes: input.reviewerNotes, version: previous.version + 1, updatedAt: new Date() }).where(eq(questions.id, id));
+  const tier = (input.tier ?? previous.tier) as Tier;
+  const uses = await packagesUsing([id]);
+  if (uses.some(use => tierRank(tier) > tierRank(packageTier(use)))) return c.json({ error: { code: 'TIER_CONFLICT', message: 'Soal ini dipakai paket dengan jenis lebih rendah. Keluarkan dari paket itu dulu.' } }, 409);
+  if (uses.some(use => use.subcategoryId && use.subcategoryId !== input.subcategoryId)) return c.json({ error: { code: 'SUBCATEGORY_CONFLICT', message: 'Soal ini dipakai paket subkategori lain. Keluarkan dari paket itu dulu.' } }, 409);
+  await getDb().update(questions).set({ tier, categoryId: input.categoryId, subcategoryId: input.subcategoryId, section: input.section, subTopic: input.subTopic, body: input.text, imageUrl: input.imageUrl, options: input.options, sourceHash: hash, correctOptionId: input.correctOptionId, explanation: input.explanation, pointsCorrect: input.options.find(option => option.id === input.correctOptionId)?.weight ?? input.pointsCorrect, pointsWrong: input.pointsWrong, status: input.status, reviewerNotes: input.reviewerNotes, version: previous.version + 1, updatedAt: new Date() }).where(eq(questions.id, id));
   return c.json({ data: toQuestion((await getDb().query.questions.findFirst({ where: eq(questions.id, id) }))!) });
 });
 questionRoutes.delete('/:id', requirePermission('questions:delete'), async c => {

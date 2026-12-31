@@ -17,7 +17,7 @@ run('package CRUD, guest exam, autosave, snapshot, idempotent submit, timeout an
     const adminResponse = await app.request('/api/v1/auth/login', json('POST', { email: process.env.SEED_ADMIN_EMAIL, password: process.env.SEED_ADMIN_PASSWORD }));
     expect(adminResponse.status).toBe(200);
     const admin = adminResponse.headers.get('set-cookie')!.split(';')[0];
-    await db.insert(questions).values({ id: questionId, categoryId: 'asn', section: 'TWK', subTopic: 'Test', body: 'Soal snapshot untuk ujian integrasi?', options: ['A', 'B', 'C', 'D', 'E'].map((id, index) => ({ id, text: `Pilihan ${id}`, weight: index + 1 })), correctOptionId: 'B', explanation: 'Pembahasan rahasia', pointsCorrect: 5, pointsWrong: 0, status: 'published', version: 1, updatedAt: new Date() });
+    await db.insert(questions).values({ id: questionId, categoryId: 'asn', tier: 'free', section: 'TWK', subTopic: 'Test', body: 'Soal snapshot untuk ujian integrasi?', options: ['A', 'B', 'C', 'D', 'E'].map((id, index) => ({ id, text: `Pilihan ${id}`, weight: index + 1 })), correctOptionId: 'B', explanation: 'Pembahasan rahasia', pointsCorrect: 5, pointsWrong: 0, status: 'published', version: 1, updatedAt: new Date() });
     const input = { title: 'Paket Integrasi Ujian', slug: `paket-integrasi-${suffix}`, categoryId: 'asn', description: 'Test', pointsCost: 0, durationMinutes: 15, accessDays: 30, maxAttempts: 3, isPublished: true, sections: [{ id: 'TWK', name: 'TWK', questionCount: 1, passingScore: 3 }], syllabus: [], reviewerName: '', reviewerRole: '', questionIds: [questionId], tags: [], scoring: { overallPassingScore: 3 }, sampleQuestion: { question: 'Contoh', options: ['A', 'B', 'C', 'D', 'E'], correct: 'B', explanation: 'Rahasia contoh' } };
     const created = await app.request('/api/v1/admin/packages', json('POST', input, admin));
     expect(created.status).toBe(201);
@@ -70,6 +70,10 @@ run('package CRUD, guest exam, autosave, snapshot, idempotent submit, timeout an
     expect((await timedOut.json() as { data: { attempt: { status: string } } }).data.attempt.status).toBe('completed');
     const paid = await app.request('/api/v1/admin/packages', json('POST', { ...input, slug: `paid-${suffix}`, title: 'Paket Berbayar Integrasi', pointsCost: 10 }, admin));
     paidPackageId = (await paid.json() as { data: { id: string } }).data.id;
+    // The question sits in a free package, so it cannot become premium there, and premium needs a price
+    const retier = await app.request('/api/v1/admin/questions/bulk-tier', json('POST', { ids: [questionId], tier: 'premium' }, admin));
+    expect((await retier.json() as { data: unknown }).data).toEqual({ updatedCount: 0, skippedInPackage: 1 });
+    expect((await app.request('/api/v1/admin/packages', json('POST', { ...input, slug: `premium-${suffix}`, isPremium: true }, admin))).status).toBe(400);
     expect((await app.request('/api/v1/exam/attempts', json('POST', { packageId: paidPackageId, mode: 'exam' }, guest))).status).toBe(403);
     const memberResponse = await app.request('/api/v1/auth/register', json('POST', { name: 'Exam Test', email: `exam-${suffix}@example.test`, password: 'TestPassword123!' }, guest));
     const member = memberResponse.headers.get('set-cookie')!.split(';')[0];

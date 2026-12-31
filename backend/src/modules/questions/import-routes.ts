@@ -6,11 +6,11 @@ import { getRedis } from '../../cache/client';
 import { getDb } from '../../db/client';
 import { categories, questions, subcategories } from '../../db/schema';
 import { requireAuth, requirePermission, type AuthEnv } from '../auth/middleware';
-import { isTkp, optionSchema, questionHash, questionInput, tkpScoring, toQuestion } from './model';
+import { isTkp, optionSchema, questionHash, questionInput, tierSchema, tkpScoring, toQuestion, type Tier } from './model';
 import { extractPdfText, parseQuestionText, type ImportRow } from './pdf-parser';
 import { allowRateAttempt } from '../auth/rate-limit';
 
-type Draft = { userId: string; categoryId: string; subcategoryId: string | null; rows: ImportRow[] };
+type Draft = { userId: string; categoryId: string; subcategoryId: string | null; tier?: Tier; rows: ImportRow[] };
 const draftKey = (id: string) => `question-import:${id}`;
 const belongsTo = async (subcategoryId: string, categoryId: string) =>
   (await getDb().query.subcategories.findFirst({ where: eq(subcategories.id, subcategoryId) }))?.categoryId === categoryId;
@@ -27,6 +27,7 @@ importRoutes.post('/preview', async c => {
   const subcategoryId = String(form.get('subcategoryId') || '') || null;
   const section = String(form.get('section') || 'Umum').trim();
   const subTopic = String(form.get('subTopic') || 'Import PDF').trim();
+  const tier = tierSchema.catch('paid').parse(form.get('tier'));
   if (!(file instanceof File) || file.size > 5 * 1024 * 1024 || file.size < 8 || section.length > 128 || subTopic.length > 255) return c.json({ error: { code: 'VALIDATION_ERROR', message: 'PDF must be 5 MB or less and metadata must be valid' } }, 400);
   if (!await getDb().query.categories.findFirst({ where: eq(categories.id, categoryId) })) return c.json({ error: { code: 'INVALID_CATEGORY', message: 'Category not found' } }, 400);
   if (subcategoryId && !await belongsTo(subcategoryId, categoryId)) return c.json(invalidSubcategory, 400);
@@ -36,7 +37,7 @@ importRoutes.post('/preview', async c => {
   try { text = await extractPdfText(bytes); }
   catch { return c.json({ error: { code: 'INVALID_PDF', message: 'PDF cannot be read' } }, 422); }
   if (!text.trim()) return c.json({ error: { code: 'NO_TEXT', message: 'PDF has no extractable text; OCR is required' } }, 422);
-  const rows = parseQuestionText(text, categoryId, section, subTopic).map(row => ({ ...row, question: { ...row.question, subcategoryId } }));
+  const rows = parseQuestionText(text, categoryId, section, subTopic).map(row => ({ ...row, question: { ...row.question, subcategoryId, tier } }));
   if (!rows.length) return c.json({ error: { code: 'NO_QUESTIONS', message: 'No numbered questions found' } }, 422);
   if (rows.length > 200) return c.json({ error: { code: 'TOO_MANY_QUESTIONS', message: 'Maximum 200 questions per import' } }, 400);
   const existing = await getDb().select({ id: questions.id, sourceHash: questions.sourceHash, body: questions.body }).from(questions).where(eq(questions.categoryId, categoryId));
@@ -50,7 +51,7 @@ importRoutes.post('/preview', async c => {
     else seen.set(hash, `baris ${row.row}`);
   }
   const draftId = crypto.randomUUID();
-  const draft: Draft = { userId: c.get('authUser').id, categoryId, subcategoryId, rows };
+  const draft: Draft = { userId: c.get('authUser').id, categoryId, subcategoryId, tier, rows };
   await (await getRedis()).set(draftKey(draftId), JSON.stringify(draft), { EX: 1800 });
   return c.json({ data: { draftId, rows, summary: { total: rows.length, valid: rows.filter(row => !row.issues.length).length, failed: rows.filter(row => row.issues.length).length } } });
 });
@@ -82,12 +83,12 @@ importRoutes.post('/confirm', zValidator('json', confirmation, (result, c) => {
     if (tkp && !scoring) { failed.push({ row: row.row, reason: 'Skor TKP harus lengkap: A-E bernilai 1-5' }); continue; }
     const parsed = questionInput.safeParse(scoring ? { ...(row.question as object), ...scoring } : row.question);
     if (!parsed.success) { failed.push({ row: row.row, reason: parsed.error.issues.map(issue => issue.message).join('; ') }); continue; }
-    const question = { ...parsed.data, categoryId: draft.categoryId, subcategoryId: draft.subcategoryId, status: 'draft' as const };
+    const question = { ...parsed.data, categoryId: draft.categoryId, subcategoryId: draft.subcategoryId, tier: draft.tier ?? 'paid', status: 'draft' as const };
     const hash = questionHash(draft.categoryId, question.text, question);
     if (hashes.has(hash)) { failed.push({ row: row.row, reason: 'Duplikat soal' }); continue; }
     const id = crypto.randomUUID();
     try {
-      await getDb().insert(questions).values({ id, categoryId: draft.categoryId, subcategoryId: question.subcategoryId, section: question.section, subTopic: question.subTopic, body: question.text, imageUrl: question.imageUrl, sourceHash: hash, options: question.options, correctOptionId: question.correctOptionId, explanation: question.explanation, pointsCorrect: question.options.find(option => option.id === question.correctOptionId)?.weight ?? question.pointsCorrect, pointsWrong: question.pointsWrong, status: 'draft', version: 1, updatedAt: new Date() });
+      await getDb().insert(questions).values({ id, tier: question.tier, categoryId: draft.categoryId, subcategoryId: question.subcategoryId, section: question.section, subTopic: question.subTopic, body: question.text, imageUrl: question.imageUrl, sourceHash: hash, options: question.options, correctOptionId: question.correctOptionId, explanation: question.explanation, pointsCorrect: question.options.find(option => option.id === question.correctOptionId)?.weight ?? question.pointsCorrect, pointsWrong: question.pointsWrong, status: 'draft', version: 1, updatedAt: new Date() });
       hashes.add(hash);
       saved.push(toQuestion((await getDb().query.questions.findFirst({ where: eq(questions.id, id) }))!));
     } catch (error) {

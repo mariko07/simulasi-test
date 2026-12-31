@@ -16,7 +16,6 @@ import {
   Plus, 
   Edit, 
   Check, 
-  RotateCcw, 
   ExternalLink, 
   X,
   Mail,
@@ -386,20 +385,16 @@ export const AdminRolesMatrix: React.FC<AdminViewsProps> = () => {
   );
 };
 
-// --- 5. ADMIN SETTINGS & RESET DATA DEMO ---
+// --- 5. ADMIN SETTINGS ---
 export const AdminSettings: React.FC<AdminViewsProps> = () => {
-  const handleResetData = async () => {
-    try { appStore.setBusinessData(await businessClient.adminData()); window.location.reload(); }
-    catch (error) { toast.error(error, 'Gagal memuat ulang data'); }
-  };
-
   return (
-    <div className="max-w-[700px] space-y-8">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#304B47]">Pengaturan Sistem & Demonstrasi</h1>
-        <p className="text-xs text-[#687D78]">Ringkasan konfigurasi dan penyegaran data administrasi.</p>
+        <h1 className="text-2xl font-extrabold text-[#304B47]">Pengaturan Sistem</h1>
+        <p className="text-xs text-[#687D78]">Ringkasan konfigurasi aplikasi.</p>
       </div>
 
+      <div className="grid gap-6 items-start lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
       {appStore.getState().currentUser.role === 'super_admin' && <PaymentAccountsManager />}
 
       <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
@@ -424,21 +419,7 @@ export const AdminSettings: React.FC<AdminViewsProps> = () => {
             </div>
           </div>
         </div>
-
-        <div className="pt-4 border-t border-[#E3ECE7] space-y-3">
-          <h3 className="text-sm font-bold text-red-700">Penyegaran Data Admin</h3>
-          <p className="text-xs text-[#687D78] leading-relaxed">
-            Memuat ulang data transaksi, member, dan aktivitas terbaru dari server tanpa mengubah data tersimpan.
-          </p>
-          <button
-            type="button"
-            onClick={handleResetData}
-            className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-2"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Muat Ulang Data Admin</span>
-          </button>
-        </div>
+      </div>
       </div>
     </div>
   );

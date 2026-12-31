@@ -91,6 +91,7 @@ adminMasterRoutes.delete('/subcategories/:id', requirePermission('master:write')
   const id = c.req.param('id');
   if (!await getDb().query.subcategories.findFirst({ where: eq(subcategories.id, id) })) return c.json({ error: { code: 'NOT_FOUND', message: 'Subcategory not found' } }, 404);
   if (await getDb().query.questions.findFirst({ where: (table, { eq }) => eq(table.subcategoryId, id) })) return c.json({ error: { code: 'SUBCATEGORY_IN_USE', message: 'Subcategory has questions' } }, 409);
+  if (await getDb().query.packages.findFirst({ where: (table, { eq }) => eq(table.subcategoryId, id) })) return c.json({ error: { code: 'SUBCATEGORY_IN_USE', message: 'Subcategory has packages' } }, 409);
   await getDb().delete(subcategories).where(eq(subcategories.id, id));
   return c.json({ data: { deleted: true } });
 });

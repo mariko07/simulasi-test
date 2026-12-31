@@ -3,9 +3,10 @@ import { Check, CheckCircle2, Download, Upload } from 'lucide-react';
 import { appStore } from '../../services/store';
 import { importClient, masterClient, questionClient, type ImportRow, type SubcategoryRecord } from '../../services/masterClient';
 import { ApiError } from '../../services/apiClient';
-import type { Category } from '../../types';
+import type { Category, QuestionTier } from '../../types';
 import { ImageUploadField } from '../../components/admin/ImageUploadField';
 import { toast } from '../../services/toast';
+import { tierLabels, tierOrder } from '../../components/common/PackageLabels';
 
 const ids = ['A', 'B', 'C', 'D', 'E'] as const;
 const inputClass = 'w-full px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47] text-xs';
@@ -45,6 +46,7 @@ export const AdminImportQuestions: React.FC<{ onNavigate: (view: string, param?:
   const [subcategories, setSubcategories] = useState<SubcategoryRecord[]>([]);
   const [subcategoryId, setSubcategoryId] = useState('');
   const [section, setSection] = useState('Umum');
+  const [tier, setTier] = useState<QuestionTier>('paid');
   const [subTopic, setSubTopic] = useState('Import PDF');
   const [draftId, setDraftId] = useState('');
   const [rows, setRows] = useState<ImportRow[]>([]);
@@ -69,7 +71,7 @@ export const AdminImportQuestions: React.FC<{ onNavigate: (view: string, param?:
   const handlePreview = async () => {
     if (!file) { setError('Pilih PDF terlebih dahulu.'); return; }
     setBusy(true); setError('');
-    try { const preview = await importClient.preview(file, categoryId, subcategoryId, section, subTopic); setDraftId(preview.draftId); setRows(preview.rows); setSelectedRow(preview.rows[0]?.row ?? null); setStep(2); }
+    try { const preview = await importClient.preview(file, categoryId, subcategoryId, section, subTopic, tier); setDraftId(preview.draftId); setRows(preview.rows); setSelectedRow(preview.rows[0]?.row ?? null); setStep(2); }
     catch (cause) { setError(cause instanceof ApiError ? cause.message : 'PDF gagal diproses.'); }
     finally { setBusy(false); }
   };
@@ -94,13 +96,13 @@ export const AdminImportQuestions: React.FC<{ onNavigate: (view: string, param?:
   const failedCount = rows.filter(row => row.included !== false && summarize(row).length > 0).length;
 
   return (
-    <div className="max-w-[840px] space-y-8">
+    <div className="space-y-8">
       <div><h1 className="text-2xl font-extrabold text-[#304B47]">Import Naskah Soal Massal</h1><p className="text-xs text-[#687D78]">Unggah butir soal dari PDF teks, periksa hasil parsing, lalu konfirmasi sebelum menyimpan.</p></div>
       <div className="p-4 rounded-2xl bg-white border border-[#E3ECE7] flex items-center justify-between text-xs font-bold"><span className={step >= 1 ? 'text-[#0F9E9A]' : 'text-[#687D78]'}>1. Unduh Template</span><span>→</span><span className={step >= 2 ? 'text-[#0F9E9A]' : 'text-[#687D78]'}>2. Pratinjau & Validasi Data</span><span>→</span><span className={step === 3 ? 'text-[#0F9E9A]' : 'text-[#687D78]'}>3. Selesai</span></div>
       {error && <div className="p-3 rounded-xl bg-[#FFE5D6] border border-[#FBD38D] text-[#DD6B20] text-xs font-semibold">{error}</div>}
       {step === 1 && <div className="p-8 rounded-3xl bg-white border border-[#E3ECE7] shadow-2xs space-y-6">
         <div className="space-y-2"><h3 className="text-base font-bold text-[#304B47]">Langkah 1: Unduh Format Template PDF</h3><p className="text-xs text-[#687D78]">Gunakan nomor soal, opsi A-E, Kunci, Skor, dan Pembahasan sesuai contoh.</p><button onClick={downloadExample} className="px-4 py-2.5 rounded-xl bg-[#E5F5ED] hover:bg-[#A8DDD5]/40 text-[#0F9E9A] font-bold text-xs border border-[#A8DDD5] flex items-center gap-2 mt-2"><Download className="w-4 h-4" />Download Contoh Format Soal</button></div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-xs font-bold">Kategori<select value={categoryId} onChange={e => { setCategoryId(e.target.value); setSubcategoryId(''); }} className={`${inputClass} mt-1`}>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label className="text-xs font-bold">Subkategori (opsional)<select value={subcategoryId} onChange={e => setSubcategoryId(e.target.value)} className={`${inputClass} mt-1`}><option value="">Tanpa subkategori</option>{subcategories.filter(item => item.categoryId === categoryId).sort((a, b) => a.position - b.position).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-xs font-bold">Subtes / Bagian (TWK/TIU/TKP)<input value={section} onChange={e => setSection(e.target.value)} className={`${inputClass} mt-1`} /></label><label className="text-xs font-bold">Topik<input value={subTopic} onChange={e => setSubTopic(e.target.value)} className={`${inputClass} mt-1`} /></label></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-xs font-bold">Kategori<select value={categoryId} onChange={e => { setCategoryId(e.target.value); setSubcategoryId(''); }} className={`${inputClass} mt-1`}>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label className="text-xs font-bold">Subkategori (opsional)<select value={subcategoryId} onChange={e => setSubcategoryId(e.target.value)} className={`${inputClass} mt-1`}><option value="">Tanpa subkategori</option>{subcategories.filter(item => item.categoryId === categoryId).sort((a, b) => a.position - b.position).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-xs font-bold">Jenis Akses<select value={tier} onChange={e => setTier(e.target.value as QuestionTier)} className={`${inputClass} mt-1`}>{tierOrder.map(item => <option key={item} value={item}>{tierLabels[item]}{item === 'premium' ? ' (soal terbaru)' : ''}</option>)}</select></label><label className="text-xs font-bold">Subtes / Bagian (TWK/TIU/TKP)<input value={section} onChange={e => setSection(e.target.value)} className={`${inputClass} mt-1`} /></label><label className="text-xs font-bold">Topik<input value={subTopic} onChange={e => setSubTopic(e.target.value)} className={`${inputClass} mt-1`} /></label></div>
         <div className="pt-4 border-t border-[#E3ECE7] space-y-3"><h4 className="text-xs font-bold text-[#304B47]">Pilih File Naskah:</h4><div className="p-8 rounded-2xl border-2 border-dashed border-[#A8DDD5] bg-[#F8FAF9] text-center space-y-3"><Upload className="w-8 h-8 text-[#0F9E9A] mx-auto" /><p className="text-xs font-bold text-[#304B47]">Klik untuk memilih file PDF</p><p className="text-[11px] text-[#687D78]">Format didukung: .PDF teks (Maksimal 5MB)</p><input type="file" accept=".pdf,application/pdf" onChange={e => setFile(e.target.files?.[0] || null)} className="hidden" id="file-upload" /><label htmlFor="file-upload" className="inline-block px-4 py-2 rounded-xl bg-white border border-[#E3ECE7] text-xs font-bold text-[#304B47] cursor-pointer hover:bg-[#F8FAF9]">Pilih Dokumen</label><p className="text-[11px] text-[#0F9E9A] font-mono">File siap: {file?.name || 'Belum dipilih'}</p></div></div>
         <div className="flex justify-end pt-2"><button disabled={busy || !file || !categoryId} onClick={handlePreview} className="px-6 py-2.5 rounded-xl bg-[#0F9E9A] text-white font-bold text-xs hover:bg-[#0C807D] disabled:opacity-40">{busy ? 'Memproses PDF...' : 'Lanjutkan ke Validasi →'}</button></div>
       </div>}

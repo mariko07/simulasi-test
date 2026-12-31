@@ -6,7 +6,8 @@ import { MasterDataModal } from './MasterDataModal';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { ImageUploadField } from '../../components/admin/ImageUploadField';
 import { toast } from '../../services/toast';
-import { Question, CategoryId, QuestionStatus } from '../../types';
+import { tierLabels, tierOrder } from '../../components/common/PackageLabels';
+import { Question, CategoryId, QuestionStatus, QuestionTier } from '../../types';
 import { 
   Database, 
   Plus, 
@@ -21,7 +22,8 @@ import {
   X, 
   Edit, 
   Check, 
-  FileText 
+  FileText,
+  Trash2
 } from 'lucide-react';
 
 interface AdminQuestionsProps {
@@ -43,7 +45,9 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
   const [subcategoryFilter, setSubcategoryFilter] = useState<string>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = useState<QuestionStatus | ''>('');
-  const [bulkAction, setBulkAction] = useState<'delete' | 'status' | null>(null);
+  const [tierFilter, setTierFilter] = useState<QuestionTier | 'all'>('all');
+  const [bulkTier, setBulkTier] = useState<QuestionTier | ''>('');
+  const [bulkAction, setBulkAction] = useState<'delete' | 'status' | 'tier' | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
 
   // Question editing modal
@@ -69,7 +73,8 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
     const matchCat = categoryFilter === 'all' || q.categoryId === categoryFilter;
     const matchStat = statusFilter === 'all' || q.status === statusFilter;
     const matchSub = subcategoryFilter === 'all' || (subcategoryFilter === 'none' ? !q.subcategoryId : q.subcategoryId === subcategoryFilter);
-    return matchSearch && matchCat && matchStat && matchSub;
+    const matchTier = tierFilter === 'all' || (q.tier ?? 'paid') === tierFilter;
+    return matchSearch && matchCat && matchStat && matchSub && matchTier;
   });
 
   const canReview = ['super_admin', 'reviewer'].includes(state.currentUser.role);
@@ -96,11 +101,14 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
         const result = await questionClient.bulkDelete(ids);
         const skipped = [result.skippedStatus && `${result.skippedStatus} dilewati karena statusnya`, result.skippedInPackage && `${result.skippedInPackage} dilewati karena dipakai paket`].filter(Boolean).join(', ');
         toast.success(`${result.deletedCount} soal dihapus${skipped ? `, ${skipped}` : ''}`);
+      } else if (bulkAction === 'tier' && bulkTier) {
+        const result = await questionClient.bulkTier(ids, bulkTier);
+        toast.success(`${result.updatedCount} soal dijadikan ${tierLabels[bulkTier]}${result.skippedInPackage ? `, ${result.skippedInPackage} dilewati karena dipakai paket dengan jenis lebih rendah` : ''}`);
       } else if (bulkStatus) {
         const result = await questionClient.bulkStatus(ids, bulkStatus);
         toast.success(`${result.updatedCount} soal diubah ke ${statusLabels[bulkStatus]}${result.skippedInPackage ? `, ${result.skippedInPackage} dilewati karena dipakai paket` : ''}`);
       }
-      setSelectedIds([]); setBulkStatus(''); setError('');
+      setSelectedIds([]); setBulkStatus(''); setBulkTier(''); setError('');
       await loadQuestions();
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Aksi massal gagal'); toast.error(cause, 'Aksi massal gagal'); }
     finally { setBulkBusy(false); setBulkAction(null); }
@@ -110,6 +118,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
     setEditingQuestion({
       categoryId: (state.categories.find(category => category.id === categoryFilter) ?? state.categories[0])?.id ?? '',
       subcategoryId: null,
+      tier: 'paid',
       section: 'TWK',
       subTopic: 'Wawasan Kebangsaan Baru',
       text: '',
@@ -144,6 +153,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
         explanation: editingQuestion.explanation || '', pointsCorrect: editingQuestion.pointsCorrect ?? 5,
         pointsWrong: editingQuestion.pointsWrong ?? 0, status: editingQuestion.status || 'draft',
         reviewerNotes: editingQuestion.reviewerNotes || null,
+        tier: editingQuestion.tier || 'paid',
       } as any;
       if (editingQuestion.id) await questionClient.update(editingQuestion.id, input);
       else await questionClient.create(input);
@@ -191,7 +201,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-white border border-[#E3ECE7] grid grid-cols-1 sm:grid-cols-12 gap-3">
-        <div className="sm:col-span-3 relative">
+        <div className="sm:col-span-4 relative">
           <Search className="w-4 h-4 text-[#687D78] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -202,7 +212,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
           />
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
           <select
             value={categoryFilter}
             onChange={(e) => { setCategoryFilter(e.target.value); setSubcategoryFilter('all'); }}
@@ -213,7 +223,7 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
           </select>
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
           <select
             aria-label="Filter subkategori"
             value={subcategoryFilter}
@@ -226,7 +236,14 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
           </select>
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
+          <select aria-label="Filter jenis akses" value={tierFilter} onChange={e => setTierFilter(e.target.value as QuestionTier | 'all')} className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] text-xs text-[#304B47] bg-white focus:outline-none focus:border-[#0F9E9A]">
+            <option value="all">Semua Jenis</option>
+            {tierOrder.map(tier => <option key={tier} value={tier}>{tierLabels[tier]}</option>)}
+          </select>
+        </div>
+
+        <div className="sm:col-span-2">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -249,6 +266,11 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
           {statusChoices.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}
         </select>
         <button type="button" disabled={!bulkStatus} onClick={() => setBulkAction('status')} className="px-4 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white font-bold disabled:opacity-40">Ubah Status</button>
+        <select aria-label="Jenis akses baru untuk soal terpilih" value={bulkTier} onChange={e => setBulkTier(e.target.value as QuestionTier | '')} className="px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">
+          <option value="">Ubah jenis ke...</option>
+          {tierOrder.map(tier => <option key={tier} value={tier}>{tierLabels[tier]}</option>)}
+        </select>
+        <button type="button" disabled={!bulkTier} onClick={() => setBulkAction('tier')} className="px-4 py-2 rounded-xl bg-[#0F9E9A] hover:bg-[#0C807D] text-white font-bold disabled:opacity-40">Ubah Jenis</button>
         {canDelete && <button type="button" onClick={() => setBulkAction('delete')} className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold">Hapus Terpilih</button>}
         <button type="button" onClick={() => setSelectedIds([])} className="px-4 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#687D78] font-bold">Batalkan pilihan</button>
       </div>}
@@ -259,10 +281,12 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
         onConfirm={() => void handleBulk()}
         isLoading={bulkBusy}
         isDestructive={bulkAction === 'delete'}
-        title={bulkAction === 'delete' ? `Hapus ${selected.length} soal terpilih?` : `Ubah status ${selected.length} soal?`}
+        title={bulkAction === 'delete' ? `Hapus ${selected.length} soal terpilih?` : bulkAction === 'tier' ? `Ubah jenis ${selected.length} soal?` : `Ubah status ${selected.length} soal?`}
         confirmText={bulkAction === 'delete' ? 'Ya, hapus' : 'Ya, ubah'}
         description={bulkAction === 'delete'
           ? `${deletableCount} soal berstatus Draft/Diarsipkan akan dihapus permanen. ${selected.length - deletableCount} soal dengan status lain dilewati. Soal yang dipakai di paket juga tidak dihapus.`
+          : bulkAction === 'tier'
+          ? `${selected.length} soal akan dijadikan ${bulkTier ? tierLabels[bulkTier] : ''}. Soal yang dipakai paket dengan jenis lebih rendah dilewati.`
           : `${selected.length} soal akan diubah ke ${bulkStatus ? statusLabels[bulkStatus] : ''}. Soal yang dipakai di paket tidak bisa dipindah ke Draft, Dalam Review, atau Diarsipkan.`}
       />
 
@@ -272,51 +296,48 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAF9] border-b border-[#E3ECE7] text-[#687D78] font-bold">
               <tr>
-                {canSelect && <th className="p-4 w-10"><input type="checkbox" aria-label="Pilih semua soal yang tampil" checked={allSelected} disabled={filteredQuestions.length === 0} onChange={() => setSelectedIds(allSelected ? [] : filteredQuestions.map(q => q.id))} /></th>}
-                <th className="p-4 w-12">No</th>
-                <th className="p-4">Teks Butir Soal</th>
-                <th className="p-4">Subkategori</th>
-                <th className="p-4">Subtes / Bagian & Topik</th>
-                <th className="p-4">Kunci</th>
-                <th className="p-4">Bobot Skor</th>
-                <th className="p-4">Versi</th>
-                <th className="p-4">Status</th>
-                <th className="p-4 text-right">Aksi</th>
+                {canSelect && <th className="pl-4 pr-2 py-3 w-8"><input type="checkbox" aria-label="Pilih semua soal yang tampil" checked={allSelected} disabled={filteredQuestions.length === 0} onChange={() => setSelectedIds(allSelected ? [] : filteredQuestions.map(q => q.id))} /></th>}
+                <th className="px-2 py-3 w-8">No</th>
+                <th className="px-3 py-3">Teks Butir Soal</th>
+                <th className="px-3 py-3">Subkategori</th>
+                <th className="px-3 py-3">Jenis</th>
+                <th className="px-3 py-3">Subtes & Topik</th>
+                <th className="px-3 py-3 whitespace-nowrap">Kunci & Skor</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3 w-24 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3ECE7]">
               {filteredQuestions.length === 0 ? (
                 <tr>
-                  <td colSpan={canSelect ? 10 : 9} className="p-8 text-center text-[#687D78]">
+                  <td colSpan={canSelect ? 9 : 8} className="p-8 text-center text-[#687D78]">
                     Tidak ada butir soal yang sesuai dengan filter.
                   </td>
                 </tr>
               ) : (
                 filteredQuestions.map((q, idx) => (
                   <tr key={q.id} className="hover:bg-[#F8FAF9] transition-colors">
-                    {canSelect && <td className="p-4"><input type="checkbox" aria-label={`Pilih soal nomor ${idx + 1}`} checked={selectedIds.includes(q.id)} onChange={e => setSelectedIds(current => e.target.checked ? [...current, q.id] : current.filter(id => id !== q.id))} /></td>}
-                    <td className="p-4 font-mono text-[#687D78]">{idx + 1}</td>
-                    <td className="p-4 max-w-sm">
+                    {canSelect && <td className="pl-4 pr-2 py-3"><input type="checkbox" aria-label={`Pilih soal nomor ${idx + 1}`} checked={selectedIds.includes(q.id)} onChange={e => setSelectedIds(current => e.target.checked ? [...current, q.id] : current.filter(id => id !== q.id))} /></td>}
+                    <td className="px-2 py-3 font-mono text-[#687D78]">{idx + 1}</td>
+                    <td className="px-3 py-3 min-w-[180px] max-w-sm">
                       <p className="font-semibold text-[#304B47] line-clamp-2">{q.text}</p>
                     </td>
-                    <td className="p-4">
-                      <span className="font-bold text-[#304B47] block">{subcategoryName(q.subcategoryId) ?? '-'}</span>
-                      <span className="text-[11px] text-[#687D78]">{categoryName(q.categoryId)}</span>
+                    <td className="px-3 py-3">
+                      <span className="font-bold text-[#304B47] block max-w-[170px] truncate" title={subcategoryName(q.subcategoryId) ?? undefined}>{subcategoryName(q.subcategoryId) ?? '-'}</span>
+                      <span className="text-[11px] text-[#687D78] block max-w-[170px] truncate">{categoryName(q.categoryId)}</span>
                     </td>
-                    <td className="p-4">
+                    <td className="px-3 py-3">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${q.tier === 'premium' ? 'bg-amber-100 text-amber-900' : q.tier === 'free' ? 'bg-emerald-50 text-emerald-800' : 'bg-[#E6F7F6] text-[#0F9E9A]'}`}>{tierLabels[q.tier ?? 'paid']}</span>
+                    </td>
+                    <td className="px-3 py-3">
                       <span className="font-bold text-[#0F9E9A] block">{q.section}</span>
                       <span className="text-[11px] text-[#687D78]">{q.subTopic}</span>
                     </td>
-                    <td className="p-4 font-mono font-bold text-[#0F9E9A]">
-                      Opsi {q.correctOptionId}
+                    <td className="px-3 py-3 whitespace-nowrap">
+                      <span className="font-mono font-bold text-[#0F9E9A] block">Opsi {q.correctOptionId}</span>
+                      <span className="text-[11px] text-[#687D78] tabular-nums">+{q.pointsCorrect} / -{q.pointsWrong}</span>
                     </td>
-                    <td className="p-4 tabular-nums">
-                      +{q.pointsCorrect} / -{q.pointsWrong}
-                    </td>
-                    <td className="p-4 font-mono text-[#687D78]">
-                      v{q.version || 1}
-                    </td>
-                    <td className="p-4">
+                    <td className="px-3 py-3 whitespace-nowrap">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                         q.status === 'published' ? 'bg-[#E5F5ED] text-[#0F9E9A]' :
                         q.status === 'in_review' ? 'bg-[#FFE5D6] text-[#DD6B20]' :
@@ -325,15 +346,17 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
                       }`}>
                         {q.status}
                       </span>
+                      <span className="block mt-1 pl-1 font-mono text-[10px] text-[#687D78]">versi {q.version || 1}</span>
                     </td>
-                    <td className="p-4 text-right">
-                      <button
-                        onClick={() => setEditingQuestion(q)}
-                        className="px-3 py-1.5 rounded-lg border border-[#E3ECE7] hover:bg-[#F8FAF9] text-[#304B47] font-bold"
-                      >
-                        Edit / Pratinjau
-                      </button>
-                      {state.currentUser.role === 'super_admin' && <button onClick={() => void handleDeleteQuestion(q.id)} className="ml-2 px-3 py-1.5 rounded-lg border border-[#E3ECE7] hover:bg-[#F8FAF9] text-[#687D78] font-bold">Hapus</button>}
+                    <td className="px-3 py-3">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button type="button" onClick={() => setEditingQuestion(q)} aria-label="Edit / Pratinjau" title="Edit / Pratinjau" className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#E3ECE7] text-[#0F9E9A] hover:bg-[#E5F5ED] hover:border-[#A8DDD5] transition-colors">
+                          <Edit className="w-3.5 h-3.5" />
+                        </button>
+                        {state.currentUser.role === 'super_admin' && <button type="button" onClick={() => void handleDeleteQuestion(q.id)} aria-label="Hapus" title="Hapus" className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#E3ECE7] text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -412,6 +435,8 @@ export const AdminQuestionBank: React.FC<AdminQuestionsProps> = ({ onNavigate })
                     </select>
                   </div>
                 </div>
+
+                <div><label className="block font-bold text-[#304B47] mb-1">Jenis Akses</label><select aria-label="Jenis Akses" value={editingQuestion.tier ?? 'paid'} onChange={e => setEditingQuestion({ ...editingQuestion, tier: e.target.value as QuestionTier })} className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]">{tierOrder.map(tier => <option key={tier} value={tier}>{tierLabels[tier]}{tier === 'premium' ? ' (soal terbaru)' : ''}</option>)}</select></div>
 
                 <div><label className="block font-bold text-[#304B47] mb-1">Subkategori (opsional)</label><select value={editingQuestion.subcategoryId || ''} onChange={e => setEditingQuestion({ ...editingQuestion, subcategoryId: e.target.value || null })} className="w-full px-3 py-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47]"><option value="">Tanpa subkategori</option>{subcategories.filter(item => item.categoryId === editingQuestion.categoryId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
 

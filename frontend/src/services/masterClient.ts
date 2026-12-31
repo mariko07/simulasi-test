@@ -24,18 +24,20 @@ export const questionClient = {
   update: async (id: string, input: QuestionInput) => (await apiClient.put<{ data: Question }>(`/admin/questions/${id}`, input)).data,
   delete: (id: string) => apiClient.delete(`/admin/questions/${id}`),
   bulkStatus: async (ids: string[], status: Question['status']) => (await apiClient.post<{ data: { updatedCount: number; skippedInPackage: number } }>('/admin/questions/bulk-status', { ids, status })).data,
+  bulkTier: async (ids: string[], tier: NonNullable<Question['tier']>) => (await apiClient.post<{ data: { updatedCount: number; skippedInPackage: number } }>('/admin/questions/bulk-tier', { ids, tier })).data,
   bulkDelete: async (ids: string[]) => (await apiClient.post<{ data: { deletedCount: number; skippedInPackage: number; skippedStatus: number } }>('/admin/questions/bulk-delete', { ids })).data,
   approve: async (ids: string[]) => (await apiClient.post<{ data: { approvedCount: number } }>('/admin/questions/approve', { ids })).data,
 };
 
 export const importClient = {
-  preview: async (file: File, categoryId: string, subcategoryId: string, section: string, subTopic: string) => {
+  preview: async (file: File, categoryId: string, subcategoryId: string, section: string, subTopic: string, tier: NonNullable<Question['tier']>) => {
     const form = new FormData();
     form.set('file', file);
     form.set('categoryId', categoryId);
     form.set('subcategoryId', subcategoryId);
     form.set('section', section);
     form.set('subTopic', subTopic);
+    form.set('tier', tier);
     return (await apiRequest<{ data: ImportPreview }>('/admin/questions/import/preview', { method: 'POST', body: form })).data;
   },
   confirm: async (draftId: string, rows: ImportRow[]) => (await apiClient.post<{ data: { saved: Question[]; savedCount: number; failed: { row: number; reason: string }[]; failedCount: number } }>('/admin/questions/import/confirm', { draftId, confirm: true, rows: rows.map(row => ({ row: row.row, included: row.included !== false, question: row.question })) })).data,

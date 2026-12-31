@@ -36,16 +36,19 @@ export const questions = mysqlTable('questions', {
   section: varchar('section', { length: 128 }).notNull(), subTopic: varchar('sub_topic', { length: 255 }),
   body: text('body').notNull(), imageUrl: text('image_url'), options: json('options').notNull(),
   sourceHash: varchar('source_hash', { length: 64 }),
+  // Which packages may use the question: free < paid < premium (newest questions)
+  tier: varchar('tier', { length: 16 }).notNull().default('paid'),
   correctOptionId: varchar('correct_option_id', { length: 1 }).notNull(), explanation: text('explanation'),
   pointsCorrect: int('points_correct').notNull().default(1), pointsWrong: int('points_wrong').notNull().default(0),
   status: varchar('status', { length: 32 }).notNull().default('draft'), version: int('version').notNull().default(1),
   reviewerNotes: text('reviewer_notes'), updatedAt: date('updated_at').notNull(),
-}, table => [index('questions_category_status_idx').on(table.categoryId, table.status), index('questions_subcategory_idx').on(table.subcategoryId), uniqueIndex('questions_category_hash_unique').on(table.categoryId, table.sourceHash), check('questions_key_valid', sql`${table.correctOptionId} in ('A','B','C','D','E')`), check('questions_scores_nonnegative', sql`${table.pointsCorrect} >= 0 and ${table.pointsWrong} >= 0`), check('questions_version_positive', sql`${table.version} > 0`)]);
+}, table => [index('questions_category_status_idx').on(table.categoryId, table.status), index('questions_subcategory_idx').on(table.subcategoryId), uniqueIndex('questions_category_hash_unique').on(table.categoryId, table.sourceHash), check('questions_key_valid', sql`${table.correctOptionId} in ('A','B','C','D','E')`), check('questions_scores_nonnegative', sql`${table.pointsCorrect} >= 0 and ${table.pointsWrong} >= 0`), check('questions_version_positive', sql`${table.version} > 0`), check('questions_tier_valid', sql`${table.tier} in ('free','paid','premium')`)]);
 
 export const packages = mysqlTable('packages', {
   id: id().primaryKey(), categoryId: id('category_id').notNull().references(() => categories.id),
   slug: varchar('slug', { length: 255 }).notNull().unique(), title: varchar('title', { length: 255 }).notNull(),
   description: text('description'), pointsCost: int('points_cost').notNull().default(0),
+  subcategoryId: id('subcategory_id').references(() => subcategories.id), isPremium: boolean('is_premium').notNull().default(false),
   durationMinutes: int('duration_minutes').notNull(), accessDays: int('access_days').notNull().default(30),
   totalQuestions: int('total_questions').notNull().default(0),
   maxAttempts: int('max_attempts').notNull().default(3), isPublished: boolean('is_published').notNull().default(false),

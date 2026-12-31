@@ -11,10 +11,8 @@ import {
   BookOpen, 
   ShieldAlert, 
   Settings, 
-  ExternalLink, 
   Menu, 
   X, 
-  UserCheck, 
   FileText, 
   MessageSquare,
   HelpCircle,
@@ -33,10 +31,22 @@ interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
+const MENU_GROUPS = [
+  { label: 'Ringkasan', ids: ['admin-dashboard', 'admin-members'] },
+  { label: 'Soal & Paket', ids: ['admin-questions', 'admin-import-questions', 'admin-packages'] },
+  { label: 'Keuangan', ids: ['admin-orders', 'admin-ledger'] },
+  { label: 'Layanan', ids: ['admin-articles', 'admin-leads', 'admin-tickets'] },
+  { label: 'Sistem', ids: ['admin-roles', 'admin-settings'] },
+];
+
 export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigate, onRequestAuth, onLogout, children }) => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const state = appStore.getState();
   const currentUser = state.currentUser;
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 18 ? 'Selamat sore' : 'Selamat malam';
+  const today = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const adminMenuItems = [
     { id: 'admin-dashboard', label: 'Dashboard & Statistik', icon: LayoutDashboard },
@@ -50,36 +60,59 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
     { id: 'admin-leads', label: 'Lead Kerjasama Lembaga', icon: MessageSquare },
     { id: 'admin-tickets', label: 'Tiket Bantuan', icon: HelpCircle },
     { id: 'admin-roles', label: 'Matriks Hak Akses (Role)', icon: ShieldAlert },
-    { id: 'admin-settings', label: 'Pengaturan & Reset', icon: Settings },
+    { id: 'admin-settings', label: 'Pengaturan', icon: Settings },
   ];
 
   const handleRoleChange = (role: UserRole) => {
     if (role !== currentUser.role) onRequestAuth?.('admin-dashboard');
   };
 
+  // Shared by the desktop sidebar and the mobile drawer
+  const menu = MENU_GROUPS.map((group) => (
+    <div key={group.label} className="space-y-0.5">
+      <p className="px-3.5 pb-1 text-[10px] font-extrabold uppercase tracking-widest text-[#C2F0EB]/80">{group.label}</p>
+      {adminMenuItems.filter((item) => group.ids.includes(item.id)).map((item) => {
+        const Icon = item.icon;
+        const isActive = currentView === item.id;
+        return (
+          <button
+            key={item.id}
+            onClick={() => {
+              onNavigate(item.id);
+              setMobileDrawerOpen(false);
+            }}
+            aria-current={isActive ? 'page' : undefined}
+            className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[13px] text-left font-bold transition-all ${
+              isActive
+                ? 'bg-white text-[#0F9E9A] shadow-sm font-extrabold'
+                : 'text-[#E6F7F6] hover:text-white hover:bg-white/15'
+            }`}
+          >
+            <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-[#0F9E9A]' : 'text-[#C2F0EB]'}`} />
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  ));
+
   return (
     <div className="min-h-screen bg-[#F8FAF9] text-[#304B47] flex flex-col md:flex-row">
       {/* 1. Desktop Admin Sidebar */}
-      <aside className="hidden md:flex flex-col w-64 lg:w-72 bg-white border-r border-[#E3ECE7] shrink-0 sticky top-0 h-screen overflow-y-auto">
-        <div className="p-5 border-b border-[#E3ECE7] flex items-center justify-between">
-          <div>
-            <SimulasiTestLogo variant="dark" size="sm" />
-            <p className="text-[11px] font-bold text-[#0F9E9A] mt-1.5 pl-0.5">Konsol Administrasi</p>
-          </div>
-        </div>
-
-        {/* Role Demo Switcher in Sidebar */}
-        <div className="p-4 mx-4 mt-3 rounded-2xl bg-[#F8FAF9] border border-[#E3ECE7] space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#687D78]">Role Akun Aktif:</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#0F9E9A] text-white font-bold">
-              {currentUser.role.replace('_', ' ').toUpperCase()}
+      <aside className="hidden md:flex flex-col w-60 lg:w-64 bg-[#0F9E9A] border-r border-[#096B68]/40 text-white shrink-0 sticky top-0 h-screen overflow-y-auto">
+        <div className="px-4 py-4 border-b border-white/15">
+          <SimulasiTestLogo variant="light" size="sm" />
+          <div className="mt-2 flex items-center gap-2">
+            <span className="text-[11px] font-bold text-[#E6F7F6]">Konsol Administrasi</span>
+            <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/15 border border-white/25 font-extrabold uppercase tracking-wide">
+              {currentUser.role.replace('_', ' ')}
             </span>
           </div>
+          {/* Role demo switcher */}
           {onRequestAuth && <select
             value={currentUser.role}
             onChange={(e) => handleRoleChange(e.target.value as UserRole)}
-            className="w-full text-xs font-semibold p-2 rounded-xl border border-[#E3ECE7] bg-white text-[#304B47] focus:outline-none focus:border-[#0F9E9A]"
+            className="mt-2 w-full text-xs font-semibold p-2 rounded-xl border border-white/25 bg-white text-[#304B47] focus:outline-none"
           >
             <option value="super_admin">Super Admin</option>
             <option value="editor_soal">Editor Soal</option>
@@ -89,64 +122,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
           </select>}
         </div>
 
-        {/* Menu Navigation */}
-        <nav className="flex-1 p-4 space-y-1">
-          {adminMenuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  onNavigate(item.id);
-                  setMobileDrawerOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                  isActive
-                    ? 'bg-[#E5F5ED] text-[#0F9E9A] shadow-2xs'
-                    : 'text-[#687D78] hover:text-[#304B47] hover:bg-[#F8FAF9]'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0F9E9A]' : 'text-[#687D78]'}`} />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Exit Admin Links */}
-        <div className="p-4 border-t border-[#E3ECE7] space-y-1.5">
-          {onRequestAuth && <button
-            onClick={() => {
-              onRequestAuth('member-dashboard');
-            }}
-            className="w-full py-2 px-3 rounded-xl text-xs font-bold text-[#0F9E9A] bg-[#E5F5ED] hover:bg-[#A8DDD5]/40 transition-colors flex items-center justify-center gap-1.5"
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>Lihat Sebagai Member</span>
-          </button>}
-          <button
-            onClick={() => onNavigate('public-home')}
-            className="w-full py-2 px-3 rounded-xl text-xs font-semibold text-[#687D78] hover:bg-[#F8FAF9] transition-colors flex items-center justify-center gap-1.5"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Ke Halaman Publik</span>
-          </button>
-          <button
-            onClick={onLogout}
-            className="w-full py-2 px-3 rounded-xl text-xs font-bold text-[#C53030] hover:bg-[#FFF5F5] transition-colors flex items-center justify-center gap-1.5"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Keluar</span>
-          </button>
-        </div>
+        <nav className="flex-1 p-3 space-y-3">{menu}</nav>
       </aside>
 
       {/* 2. Admin Content View */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Admin Header */}
         <header className="sticky top-0 z-20 bg-white border-b border-[#E3ECE7] px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileDrawerOpen(true)}
               className="md:hidden p-2 rounded-xl text-[#304B47] hover:bg-[#F8FAF9] border border-[#E3ECE7]"
@@ -154,18 +137,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <p className="text-xs text-[#687D78]">Konsol Pusat ZonaTest.id</p>
-              <h2 className="text-sm font-extrabold text-[#304B47]">
-                {adminMenuItems.find(i => i.id === currentView)?.label || 'Admin Panel'}
-              </h2>
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-[#304B47] truncate">{greeting}, {currentUser.name}</p>
+              <p className="text-xs text-[#687D78] truncate">{today}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-block text-[11px] font-semibold text-[#687D78]">
-              Login: <strong>{currentUser.name}</strong>
-            </span>
             {onRequestAuth && <button
               onClick={() => {
                 onRequestAuth('member-dashboard');
@@ -185,7 +163,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
         </header>
 
         {/* Viewport Container */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1200px] w-full">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full">
           {children}
         </main>
       </div>
@@ -194,50 +172,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div className="fixed inset-0 bg-black/40 backdrop-blur-2xs" onClick={() => setMobileDrawerOpen(false)} />
-          <div className="relative w-72 bg-white h-full p-5 shadow-2xl flex flex-col justify-between z-10 overflow-y-auto">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E3ECE7]">
-                <SimulasiTestLogo variant="dark" size="sm" />
-                <button onClick={() => setMobileDrawerOpen(false)} className="p-1 text-[#687D78] cursor-pointer">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <nav className="space-y-1">
-                {adminMenuItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = currentView === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        onNavigate(item.id);
-                        setMobileDrawerOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                        isActive ? 'bg-[#E5F5ED] text-[#0F9E9A]' : 'text-[#687D78]'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div className="pt-4 border-t border-[#E3ECE7]">
-              <button
-                onClick={() => {
-                  setMobileDrawerOpen(false);
-                  onLogout();
-                }}
-                className="w-full py-2.5 rounded-xl text-xs font-bold text-[#C53030] border border-[#FED7D7] hover:bg-[#FFF5F5] flex items-center justify-center gap-2 transition-colors"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Keluar</span>
+          <div className="relative w-72 bg-[#0F9E9A] text-white h-full p-5 shadow-2xl z-10 overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-white/15">
+              <SimulasiTestLogo variant="light" size="sm" />
+              <button onClick={() => setMobileDrawerOpen(false)} className="p-1 text-[#C2F0EB] hover:text-white cursor-pointer" aria-label="Tutup Menu Admin">
+                <X className="w-5 h-5" />
               </button>
             </div>
+            <nav className="space-y-3">{menu}</nav>
           </div>
         </div>
       )}

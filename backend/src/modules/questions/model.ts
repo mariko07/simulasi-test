@@ -8,7 +8,13 @@ export const uploadedImagePath = /^\/uploads\/questions\/[0-9a-f-]{36}\.(png|jpg
 export const imageRef = z.union([z.string().regex(uploadedImagePath), z.url({ protocol: /^https?$/ }).max(2000)]);
 export const optionId = z.enum(['A', 'B', 'C', 'D', 'E']);
 export const optionSchema = z.object({ id: optionId, text: z.string().trim().max(2000), imageUrl: imageRef.nullable().optional(), weight: z.number().int().min(0).max(1000).optional() });
+// Ordered from least to most exclusive; a package may only hold questions up to its own tier.
+export const tiers = ['free', 'paid', 'premium'] as const;
+export type Tier = typeof tiers[number];
+export const tierRank = (tier: string) => tiers.indexOf(tier as Tier);
+export const tierSchema = z.enum(tiers);
 export const questionInput = z.object({
+  tier: tierSchema.optional(),
   categoryId: z.string().min(2).max(64), subcategoryId: z.string().max(64).nullable().optional(),
   section: z.string().trim().min(1).max(128), subTopic: z.string().trim().min(1).max(255),
   text: z.string().trim().min(5).max(20000), imageUrl: imageRef.nullable().optional(),
@@ -64,7 +70,7 @@ export function toQuestion(row: typeof questions.$inferSelect) {
     options: options.map(option => ({ ...option, isCorrect: option.id === row.correctOptionId })),
     correctOptionId: row.correctOptionId, explanation: row.explanation || '',
     pointsCorrect: row.pointsCorrect, pointsWrong: row.pointsWrong,
-    status: row.status, version: row.version, reviewerNotes: row.reviewerNotes,
+    tier: row.tier, status: row.status, version: row.version, reviewerNotes: row.reviewerNotes,
     updatedAt: row.updatedAt.toISOString().slice(0, 10),
   };
 }
