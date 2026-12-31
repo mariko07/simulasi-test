@@ -62,7 +62,7 @@ export const AdminPackages: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       accessDays: 30,
       maxAttempts: 3,
       isPublished: true,
-      reviewerName: 'Tim Akademik SimulasiTest',
+      reviewerName: 'Tim Akademik ZonaTest.id',
       reviewerRole: 'Reviewer Kurikulum',
       sections: [{ id: 'Umum', name: 'Subtes Utama', questionCount: 50 }],
       syllabus: ['Penguasaan Dasar Asesmen'],

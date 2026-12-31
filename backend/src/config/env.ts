@@ -28,7 +28,7 @@ const schema = z.object({
   // OAuth client id of the "Masuk dengan Google" button (Google Cloud Console > Credentials > Web application).
   // Empty hides the button.
   GOOGLE_CLIENT_ID: z.string().trim().optional().transform(value => value || undefined),
-  MAIL_FROM: z.string().default('Simulasi Test <no-reply@localhost>'),
+  MAIL_FROM: z.string().default('ZonaTest.id <no-reply@localhost>'),
 });
 
 export function loadEnv(source: Record<string, string | undefined> = process.env) {

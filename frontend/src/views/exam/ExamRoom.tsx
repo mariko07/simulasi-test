@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { SimulasiTestLogo } from '../../components/common/SimulasiTestLogo';
 import { formatDateTime } from '../../services/dateFormat';
 import { appStore } from '../../services/store';
 import { examClient } from '../../services/examClient';
@@ -194,9 +195,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ packageId, attemptId, onExit
         {errorMessage && <p role="alert" className="p-3 rounded-xl bg-red-50 text-red-700 text-xs">{errorMessage}</p>}
         <div className="flex items-center justify-between pb-4 border-b border-[#E3ECE7]">
           <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-xl bg-[#0F9E9A] text-white flex items-center justify-center font-bold text-sm">
-              S
-            </span>
+            <SimulasiTestLogo showText={false} size="sm" />
             <span className="font-extrabold text-[#304B47] text-lg">Ruang Ujian CBT</span>
           </div>
           <button
@@ -561,9 +560,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ packageId, attemptId, onExit
       <header className="sticky top-0 z-30 bg-white border-b border-[#E3ECE7] px-4 sm:px-6 py-3 shadow-xs">
         <div className="max-w-[1200px] mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="w-8 h-8 rounded-xl bg-[#0F9E9A] text-white flex items-center justify-center font-bold text-sm">
-              S
-            </span>
+            <SimulasiTestLogo showText={false} size="sm" />
             <div>
               <p className="text-xs sm:text-sm font-bold text-[#304B47] leading-none truncate max-w-[200px] sm:max-w-xs">
                 {pkg.title}

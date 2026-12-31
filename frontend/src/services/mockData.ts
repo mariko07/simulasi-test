@@ -1391,7 +1391,7 @@ export const INITIAL_USERS: UserProfile[] = [
   },
   {
     id: 'user-demo-admin',
-    name: 'Admin Utama SimulasiTest',
+    name: 'Admin Utama ZonaTest.id',
     email: 'admin@simulasitest.id',
     role: 'super_admin',
     points: 9999,
@@ -1678,9 +1678,9 @@ Bila Anda menemui soal hitungan TIU yang memerlukan kalkulasi berulang lebih dar
     category: 'ASN & CPNS',
     readTimeMinutes: 5,
     publishedAt: '2026-03-01',
-    author: 'Tim Akademik SimulasiTest',
+    author: 'Tim Akademik ZonaTest.id',
     tags: ['CPNS 2026', 'Tips Ujian', 'CAT BKN', 'Manajemen Waktu'],
-    metaTitle: 'Strategi Passing Grade CPNS SKD 2026 | Panduan SimulasiTest',
+    metaTitle: 'Strategi Passing Grade CPNS SKD 2026 | Panduan ZonaTest.id',
     metaDescription: 'Tips praktis membagi waktu dan strategi menjawab 110 soal SKD CPNS 2026 untuk mengamankan nilai di atas ambang batas resmi.',
     imageUrl: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80'
   },
@@ -1703,7 +1703,7 @@ Fokuslah memahami konsep fundamental daripada sekadar menghafal rumus cepat, kar
     publishedAt: '2026-02-27',
     author: 'Fajar Nugroho, S.Si., M.Pd.',
     tags: ['UTBK 2026', 'SNBT', 'Sistem IRT', 'Strategi Belajar'],
-    metaTitle: 'Panduan Penilaian IRT UTBK-SNBT 2026 | SimulasiTest',
+    metaTitle: 'Panduan Penilaian IRT UTBK-SNBT 2026 | ZonaTest.id',
     metaDescription: 'Pelajari kalkulasi bobot soal berbasis Item Response Theory pada UTBK SNBT agar strategi belajar lebih tepat sasaran.',
     imageUrl: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80'
   },
@@ -1725,7 +1725,7 @@ Latihan berkala dengan simulasi bertimer penuh akan melatih ketahanan mental ber
     publishedAt: '2026-02-20',
     author: 'Dr. Ilham Ramadhan',
     tags: ['LPDP', 'Beasiswa Magister', 'TBS', 'Skolastik'],
-    metaTitle: 'Tips Tes Bakat Skolastik LPDP 2026 | SimulasiTest',
+    metaTitle: 'Tips Tes Bakat Skolastik LPDP 2026 | ZonaTest.id',
     metaDescription: 'Langkah persiapan menghadapi TBS LPDP dengan latihan soal penalaran kritis dan analisis grafik.',
     imageUrl: 'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?auto=format&fit=crop&w=800&q=80'
   },
@@ -1748,7 +1748,7 @@ Penerapan Nilai dalam Soal Situasional:
     publishedAt: '2026-02-15',
     author: 'Maya Sartika, M.Psi.',
     tags: ['BUMN 2026', 'AKHLAK', 'Psikotes Kerja', 'Wawancara'],
-    metaTitle: 'Panduan Soal Core Values AKHLAK BUMN | SimulasiTest',
+    metaTitle: 'Panduan Soal Core Values AKHLAK BUMN | ZonaTest.id',
     metaDescription: 'Analisis soal situasional dan kunci perilaku penilaian Core Values AKHLAK pada Rekrutmen Bersama BUMN.',
     imageUrl: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80'
   },
@@ -1766,9 +1766,9 @@ Cara Mengatasinya dalam 30 Detik:
     category: 'Tips & Psikologi',
     readTimeMinutes: 4,
     publishedAt: '2026-02-10',
-    author: 'Tim Psikologi SimulasiTest',
+    author: 'Tim Psikologi ZonaTest.id',
     tags: ['Mindset', 'Kecemasan Ujian', 'Fokus', 'Produktivitas'],
-    metaTitle: 'Mengatasi Mental Blank Saat Ujian CBT | SimulasiTest',
+    metaTitle: 'Mengatasi Mental Blank Saat Ujian CBT | ZonaTest.id',
     metaDescription: 'Teknik psikologis cepat untuk meredakan gugup dan mengembalikan konsentrasi saat timer ujian online berjalan.',
     imageUrl: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=800&q=80'
   },
@@ -1786,9 +1786,9 @@ Tiga Langkah Emas Pasca Simulasi:
     category: 'Metode Belajar',
     readTimeMinutes: 5,
     publishedAt: '2026-02-05',
-    author: 'Tim Kurikulum SimulasiTest',
+    author: 'Tim Kurikulum ZonaTest.id',
     tags: ['Evaluasi Belajar', 'Pembahasan Soal', 'Error Log', 'Retensi Memori'],
-    metaTitle: 'Cara Efektif Mereview Pembahasan Tryout | SimulasiTest',
+    metaTitle: 'Cara Efektif Mereview Pembahasan Tryout | ZonaTest.id',
     metaDescription: 'Panduan memaksimalkan fitur pembahasan dan analisis materi kuat/lemah agar skor simulasi terus meningkat konsisten.',
     imageUrl: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80'
   }

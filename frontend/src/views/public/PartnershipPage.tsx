@@ -126,7 +126,7 @@ export const PartnershipPage: React.FC<PartnershipPageProps> = ({ onNavigate }) 
                 </div>
                 <h4 className="text-sm font-bold text-[#304B47]">Formulir Berhasil Terkirim!</h4>
                 <p className="text-xs text-[#687D78]">
-                  Data Anda telah masuk ke dashboard admin kami. Perwakilan tim SimulasiTest akan segera menghubungi kontak Anda.
+                  Data Anda telah masuk ke dashboard admin kami. Perwakilan tim ZonaTest.id akan segera menghubungi kontak Anda.
                 </p>
                 <button
                   type="button"

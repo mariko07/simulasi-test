@@ -43,7 +43,7 @@ export const AdminCMSArticles: React.FC<AdminViewsProps> = () => {
       category: 'Tips & Panduan',
       summary: '',
       content: '',
-      author: 'Tim Akademik SimulasiTest',
+      author: 'Tim Akademik ZonaTest.id',
       readTimeMinutes: 5,
       tags: ['Edukasi', 'Tips Ujian'],
       imageUrl: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80',

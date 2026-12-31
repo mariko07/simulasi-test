@@ -123,7 +123,7 @@ export const MemberTopUp: React.FC<MemberTopUpProps> = ({ onNavigate }) => {
                 }`}
               >
                 {plan.isPopular && (
-                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#0F9E9A] text-white text-[10px] font-extrabold">Terfavorit</span>
+                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#0F9E9A] text-white text-[10px] font-extrabold">Rekomendasi</span>
                 )}
                 <div className="space-y-3">
                   <p className="text-xs font-bold text-[#687D78] uppercase">{plan.name}</p>

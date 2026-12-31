@@ -38,7 +38,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuth }) => {
               Kategori Ujian
             </p>
             <ul className="flex flex-wrap gap-x-4 gap-y-1.5 md:block md:space-y-1.5 text-xs">
-              {appStore.getState().categories.map((category) => (
+              {[...appStore.getState().categories].sort((x, y) => Number(y.available) - Number(x.available)).map((category) => (
                 <li key={category.id}>
                   <button
                     onClick={() => onNavigate(`public-category-${category.id}`)}

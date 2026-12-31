@@ -27,8 +27,8 @@ export async function sendPasswordResetEmail(to: string, name: string, link: str
   }
   await getTransporter().sendMail({
     from: env.MAIL_FROM, to,
-    subject: 'Atur ulang kata sandi Simulasi Test',
-    text: `Halo ${name},\n\nKami menerima permintaan untuk mengatur ulang kata sandi akun Anda. Buka tautan berikut dalam ${minutes} menit:\n\n${link}\n\nJika Anda tidak meminta ini, abaikan email ini; kata sandi Anda tidak berubah.\n\nSimulasi Test`,
+    subject: 'Atur ulang kata sandi ZonaTest.id',
+    text: `Halo ${name},\n\nKami menerima permintaan untuk mengatur ulang kata sandi akun Anda. Buka tautan berikut dalam ${minutes} menit:\n\n${link}\n\nJika Anda tidak meminta ini, abaikan email ini; kata sandi Anda tidak berubah.\n\nZonaTest.id`,
     html: `<p>Halo ${escapeHtml(name)},</p><p>Kami menerima permintaan untuk mengatur ulang kata sandi akun Anda. Tautan berlaku ${minutes} menit.</p><p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#0F9E9A;color:#fff;text-decoration:none;font-weight:bold">Atur Ulang Kata Sandi</a></p><p style="color:#687D78;font-size:13px">Jika tombol tidak berfungsi, salin tautan ini: ${escapeHtml(link)}</p><p style="color:#687D78;font-size:13px">Jika Anda tidak meminta ini, abaikan email ini; kata sandi Anda tidak berubah.</p>`,
   });
 }

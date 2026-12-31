@@ -75,6 +75,12 @@ run('package CRUD, guest exam, autosave, snapshot, idempotent submit, timeout an
     const member = memberResponse.headers.get('set-cookie')!.split(';')[0];
     memberId = (await memberResponse.json() as { data: { user: { id: string } } }).data.user.id;
     expect((await getDb().query.attempts.findFirst({ where: eq(attempts.id, attemptId) }))?.userId).toBe(memberId);
+    // A package without questions is refused before any point is spent
+    const links = await db.select().from(packageQuestions).where(eq(packageQuestions.packageId, paidPackageId));
+    await db.delete(packageQuestions).where(eq(packageQuestions.packageId, paidPackageId));
+    expect((await app.request(`/api/v1/exam/packages/${paidPackageId}/purchase`, json('POST', {}, member))).status).toBe(409);
+    expect((await db.query.users.findFirst({ where: eq(users.id, memberId) }))?.points).toBe(35);
+    await db.insert(packageQuestions).values(links);
     expect((await app.request(`/api/v1/exam/packages/${paidPackageId}/purchase`, json('POST', {}, member))).status).toBe(201);
     expect((await app.request('/api/v1/exam/attempts', json('POST', { packageId: paidPackageId, mode: 'study' }, member))).status).toBe(201);
   } finally {

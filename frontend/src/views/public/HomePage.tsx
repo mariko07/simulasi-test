@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
+import { HeroExamDemo } from '../../components/public/HeroExamDemo';
 import { appStore, isSignedIn } from '../../services/store';
-import { ImageWithFallback } from '../../components/common/ImageWithFallback';
+import { InvitePhoto } from '../../components/public/InvitePhoto';
 import { ScrollProgress } from '../../components/public/ScrollProgress';
 import { useScrollEffects } from '../../hooks/useScrollEffects';
 import { 
@@ -20,10 +21,26 @@ import {
   FileText,
   Coins,
   Award,
-  Zap
+  Zap,
+  ListChecks
 } from 'lucide-react';
 
 const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const;
+
+const HOW_IT_WORKS = [
+  { title: 'Pilih Tryout', description: 'Coba tryout gratis tanpa daftar, atau daftar untuk dapat 35 poin dan buka paket lain.' },
+  { title: 'Kerjakan', description: 'Jawab soal dengan timer seperti ujian CAT, dan tandai yang masih ragu.' },
+  { title: 'Lihat Hasil & Pembahasan', description: 'Skor keluar begitu selesai, lengkap dengan kunci jawaban dan pembahasan.' },
+];
+
+// Tab order follows the headline; a tab with no packages is not shown
+const TAB_FILTERS = {
+  CPNS: { categoryId: 'asn', tags: ['cpns', 'skd', 'asn'], titles: ['cpns'] },
+  UTBK: { categoryId: 'kampus', tags: ['utbk', 'snbt', 'kampus'], titles: ['utbk', 'ugm'] },
+  LPDP: { categoryId: 'beasiswa', tags: ['lpdp', 'beasiswa'], titles: ['lpdp'] },
+  TOEFL: { categoryId: 'bahasa', tags: ['toefl', 'ielts', 'bahasa'], titles: ['toefl'] },
+};
+type PackageTab = keyof typeof TAB_FILTERS;
 
 interface CategoryThemeConfig {
   border: string;
@@ -109,43 +126,25 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
   const state = appStore.getState();
   const currentUser = state.currentUser;
   const signedIn = isSignedIn(currentUser);
-  const categories = state.categories || [];
-  const [activePopularTab, setActivePopularTab] = useState<'CPNS' | 'LPDP' | 'UTBK' | 'TOEFL'>('CPNS');
-  const packages = state.packages || [];
+  // Categories that are not open yet go last
+  const categories = [...(state.categories || [])].sort((x, y) => Number(y.available) - Number(x.available));
+  const [selectedTab, setActivePopularTab] = useState<PackageTab>('CPNS');
+  // A live package without questions cannot be taken, so it is not offered here
+  const packages = (state.packages || []).filter(p => p.isUpcoming || p.totalQuestions > 0);
 
-  const getFilteredPackages = () => {
-    switch (activePopularTab) {
-      case 'CPNS':
-        return packages.filter(p => 
-          p.categoryId === 'asn' || 
-          p.tags?.some(t => t.toLowerCase().includes('cpns') || t.toLowerCase().includes('skd') || t.toLowerCase().includes('asn')) ||
-          p.title.toLowerCase().includes('cpns')
-        );
-      case 'LPDP':
-        return packages.filter(p => 
-          p.categoryId === 'beasiswa' || 
-          p.tags?.some(t => t.toLowerCase().includes('lpdp') || t.toLowerCase().includes('beasiswa')) ||
-          p.title.toLowerCase().includes('lpdp')
-        );
-      case 'UTBK':
-        return packages.filter(p => 
-          p.categoryId === 'kampus' || 
-          p.tags?.some(t => t.toLowerCase().includes('utbk') || t.toLowerCase().includes('snbt') || t.toLowerCase().includes('kampus')) ||
-          p.title.toLowerCase().includes('utbk') ||
-          p.title.toLowerCase().includes('ugm')
-        );
-      case 'TOEFL':
-        return packages.filter(p => 
-          p.categoryId === 'bahasa' || 
-          p.tags?.some(t => t.toLowerCase().includes('toefl') || t.toLowerCase().includes('ielts') || t.toLowerCase().includes('bahasa')) ||
-          p.title.toLowerCase().includes('toefl')
-        );
-      default:
-        return packages;
-    }
+  const packagesFor = (tab: PackageTab) => {
+    const { categoryId, tags, titles } = TAB_FILTERS[tab];
+    return packages
+      .filter(p =>
+        p.categoryId === categoryId ||
+        p.tags?.some(t => tags.some(tag => t.toLowerCase().includes(tag))) ||
+        titles.some(word => p.title.toLowerCase().includes(word)))
+      .sort((x, y) => Number(y.isFree || y.pointsCost === 0) - Number(x.isFree || x.pointsCost === 0));
   };
 
-  const displayedPackages = getFilteredPackages();
+  const tabs = (Object.keys(TAB_FILTERS) as PackageTab[]).filter(tab => packagesFor(tab).length > 0);
+  const activePopularTab = tabs.includes(selectedTab) ? selectedTab : tabs[0] ?? 'CPNS';
+  const displayedPackages = packagesFor(activePopularTab);
 
   const getCategoryIcon = (id: string) => {
     switch (id) {
@@ -163,130 +162,123 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
     <div ref={rootRef} className="space-y-6 sm:space-y-8 pb-12 w-full">
       <ScrollProgress />
 
-      {/* 1. HERO SECTION */}
-      <section data-hero className="relative overflow-hidden pt-20 pb-8 sm:pt-22 sm:pb-9 lg:pt-24 lg:pb-10 bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white border-b border-[#096B68]/40">
-        {/* Ambient Organic Gradient Accents */}
+      {/* 1. HERO SECTION: one message, one main action, a readable product shot */}
+      <section data-hero className="relative overflow-hidden pt-20 pb-10 sm:pt-24 sm:pb-12 lg:pt-28 lg:pb-16 bg-gradient-to-br from-[#0F9E9A] via-[#0E8F8B] to-[#096B68] text-white">
         <div data-hero-glow className="absolute top-0 right-1/4 w-96 h-96 bg-white/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2" />
         <div data-hero-glow className="absolute bottom-0 left-0 w-80 h-80 bg-[#38C6C1]/20 rounded-full blur-2xl pointer-events-none translate-y-1/3" />
-        <div data-hero-glow className="absolute -top-12 -left-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
 
         <div className="w-full px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-end">
-            {/* Left Col: Headline & Value Prop */}
-            <div data-hero-copy className="lg:col-span-6 space-y-3.5">
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.6, delay: 0.05, ease: EASE_PREMIUM }}
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-white text-xs font-bold border border-white/25 backdrop-blur-xs shadow-xs"
-              >
-                <Sparkles className="w-4 h-4 text-[#FFF1C9]" />
-                <span>Platform Simulasi Ujian & Tryout CBT Terpadu</span>
-              </motion.div>
-
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center">
+            <div data-hero-copy className="space-y-5 max-w-xl">
               <motion.h1
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.15, ease: EASE_PREMIUM }}
-                className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold text-white tracking-tight leading-snug text-balance drop-shadow-xs"
+                transition={{ duration: 0.65, delay: 0.05, ease: EASE_PREMIUM }}
+                className="text-[28px] sm:text-4xl lg:text-[44px] font-extrabold tracking-tight leading-[1.15] text-balance"
               >
-                Latihan Ujian Lebih Terarah, Persiapan Jadi Lebih Percaya Diri
+                Tryout CPNS, UTBK & LPDP dengan Simulasi CAT{' '}
+                <span className="relative inline-block text-[#FFF1C9]">
+                  seperti Ujian Asli
+                  <DrawnUnderline />
+                </span>
               </motion.h1>
 
               <motion.p
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.25, ease: EASE_PREMIUM }}
-                className="text-xs sm:text-sm text-[#E6F7F6] leading-relaxed max-w-lg font-normal"
+                transition={{ duration: 0.65, delay: 0.15, ease: EASE_PREMIUM }}
+                className="text-sm sm:text-base text-[#E6F7F6] leading-relaxed"
               >
-                Tingkatkan peluang lolos seleksi CPNS, UTBK-SNBT, Kedinasan, LPDP, dan Rekrutmen BUMN dengan sistem simulasi bertimer, pembahasan analitis, dan deteksi materi lemah secara instan.
+                Latihan bertimer, pembahasan di setiap soal, dan skor langsung keluar begitu selesai.
               </motion.p>
 
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-4 pt-1">
-                <motion.button
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: 0.35, ease: EASE_PREMIUM }}
-                  onClick={() => onNavigate('public-free-tryout')}
-                  className="px-4.5 py-2.5 rounded-xl bg-white hover:bg-[#F8FAF9] text-[#0F9E9A] font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all duration-200 flex items-center gap-1.5 min-h-[38px] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-                >
-                  <span>Coba Tryout Gratis</span>
-                  <ArrowRight className="w-5 h-5 text-[#0F9E9A]" />
-                </motion.button>
-                <motion.button
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: 0.44, ease: EASE_PREMIUM }}
-                  onClick={() => onNavigate('public-keunggulan')}
-                  className="px-4.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm border border-white/30 backdrop-blur-xs transition-all duration-200 min-h-[38px] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-                >
-                  Lihat Keunggulan
-                </motion.button>
-              </div>
-
-              {/* Key Trust Checkmarks (Sejajar dengan bagian bawah foto) */}
-              <div className="pt-3.5 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs sm:text-sm text-[#E6F7F6] font-medium border-t border-white/20">
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.52, ease: EASE_PREMIUM }}
-                  className="flex items-center gap-2.5"
-                >
-                  <CheckCircle2 className="w-5 h-5 text-[#FFF1C9] shrink-0" />
-                  <span>Simulasi CAT Realistis</span>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.60, ease: EASE_PREMIUM }}
-                  className="flex items-center gap-2.5"
-                >
-                  <CheckCircle2 className="w-5 h-5 text-[#FFF1C9] shrink-0" />
-                  <span>Pembahasan Lengkap</span>
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.68, ease: EASE_PREMIUM }}
-                  className="flex items-center gap-2.5"
-                >
-                  <CheckCircle2 className="w-5 h-5 text-[#FFF1C9] shrink-0" />
-                  <span>Hasil & Analisis Instan</span>
-                </motion.div>
-              </div>
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.25, ease: EASE_PREMIUM }}
+                className="pt-1 space-y-3"
+              >
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  <button
+                    onClick={() => onNavigate('public-free-tryout')}
+                    className="px-6 py-3 rounded-xl bg-white hover:bg-[#F8FAF9] text-[#0F9E9A] font-extrabold text-sm sm:text-base shadow-lg hover:shadow-xl transition-all duration-200 flex items-center gap-2 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                  >
+                    <span>Coba Tryout Gratis</span>
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+                  <button
+                    onClick={() => onNavigate('public-keunggulan')}
+                    className="max-[379px]:hidden text-sm font-bold text-white/90 hover:text-white underline-offset-4 hover:underline cursor-pointer"
+                  >
+                    Lihat keunggulan
+                  </button>
+                </div>
+                {!signedIn && (
+                  <p className="text-xs sm:text-sm text-[#FFF1C9] font-semibold">
+                    Gratis daftar, langsung dapat 35 poin.
+                  </p>
+                )}
+              </motion.div>
             </div>
 
-            {/* Right Col: Big Realistic Student Photo (Sejajar bawah dengan key trust checkmarks) */}
-            <div className="lg:col-span-6 relative flex flex-col justify-end">
-              <div className="relative mx-auto w-full">
-                {/* Decorative Glowing Backing Blob */}
-                <div className="absolute -inset-3 bg-gradient-to-tr from-white/25 via-[#38C6C1]/30 to-white/10 rounded-3xl filter blur-md -z-10" />
+            {/* Animated exam preview with the three selling points floating around it */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, delay: 0.2, ease: EASE_PREMIUM }}
+              className="relative mx-auto w-full max-w-md sm:max-w-lg lg:max-w-none lg:pl-6"
+            >
+              <div className="absolute -inset-4 bg-white/15 rounded-[2rem] blur-2xl -z-10" />
+              <HeroExamDemo />
 
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.7, delay: 0.25, ease: EASE_PREMIUM }}
-                  className="overflow-hidden rounded-3xl border-2 border-white/30 shadow-2xl bg-white aspect-[16/11] lg:aspect-[4/3] w-full max-h-[340px] sm:max-h-[380px] lg:max-h-[400px]"
-                >
-                  <div data-hero-photo className="w-full h-full">
-                    <ImageWithFallback
-                      src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80"
-                      alt="Peserta sedang mengerjakan simulasi ujian online dengan laptop di meja belajar yang nyaman"
-                      fallbackCategory="asn"
-                      fallbackText="Simulasi Ujian CBT di Laptop"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </motion.div>
-              </div>
-            </div>
+              <HeroChip className="-top-4 left-2 sm:-left-4" delay={0.5} icon={<Clock className="w-4 h-4" />}>
+                Timer seperti CAT
+              </HeroChip>
+              <HeroChip className="-bottom-6 right-2 sm:right-8" delay={0.65} icon={<CheckCircle2 className="w-4 h-4" />}>
+                Pembahasan lengkap
+              </HeroChip>
+              <HeroChip className="-bottom-6 left-2 sm:left-8" delay={0.8} icon={<Zap className="w-4 h-4" />}>
+                Hasil instan
+              </HeroChip>
+            </motion.div>
           </div>
         </div>
       </section>
 
+      {/* CARA KERJA */}
+      <section className="w-full px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-2.5 mb-4">
+          <div className="w-8 h-8 rounded-xl bg-[#E6F7F6] text-[#0F9E9A] flex items-center justify-center border border-[#0F9E9A]/20 shadow-2xs">
+            <ListChecks className="w-4.5 h-4.5" />
+          </div>
+          <h2 className="text-base sm:text-lg font-extrabold text-[#304B47] tracking-tight">
+            Cara Kerja
+          </h2>
+        </div>
+        <ol className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-3.5">
+          {HOW_IT_WORKS.map((step, index) => (
+            <motion.li
+              key={step.title}
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.5, delay: index * 0.07, ease: EASE_PREMIUM }}
+              className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs"
+            >
+              <span className="w-8 h-8 rounded-xl bg-[#E6F7F6] text-[#0F9E9A] font-black text-sm flex items-center justify-center shrink-0">
+                {index + 1}
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">{step.title}</h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">{step.description}</p>
+              </div>
+            </motion.li>
+          ))}
+        </ol>
+      </section>
+
       {/* 2. ENAM KATEGORI UJIAN (Pastel Cards) */}
-      <section className="w-full px-4 sm:px-6 lg:px-8 -mt-2 sm:-mt-3">
+      <section className="w-full px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -390,30 +382,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
             </div>
             <div className="flex items-center gap-2">
               <h2 className="text-base sm:text-lg font-black text-slate-800 tracking-tight">
-                Popular Test
+                Paket Pilihan
               </h2>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">
-                Paling Diminati
-              </span>
             </div>
           </div>
 
           {/* Aesthetic Modern Segmented Tabs - Positioned right below the title on the left */}
           <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70 shadow-2xs overflow-x-auto no-scrollbar max-w-full">
-            {(['CPNS', 'LPDP', 'UTBK', 'TOEFL'] as const).map((tab) => {
+            {tabs.map((tab) => {
               const isActive = activePopularTab === tab;
-              const count = (() => {
-                switch (tab) {
-                  case 'CPNS':
-                    return packages.filter(p => p.categoryId === 'asn' || p.tags?.some(t => t.toLowerCase().includes('cpns') || t.toLowerCase().includes('skd') || t.toLowerCase().includes('asn')) || p.title.toLowerCase().includes('cpns')).length;
-                  case 'LPDP':
-                    return packages.filter(p => p.categoryId === 'beasiswa' || p.tags?.some(t => t.toLowerCase().includes('lpdp') || t.toLowerCase().includes('beasiswa')) || p.title.toLowerCase().includes('lpdp')).length;
-                  case 'UTBK':
-                    return packages.filter(p => p.categoryId === 'kampus' || p.tags?.some(t => t.toLowerCase().includes('utbk') || t.toLowerCase().includes('snbt') || t.toLowerCase().includes('kampus')) || p.title.toLowerCase().includes('utbk') || p.title.toLowerCase().includes('ugm')).length;
-                  case 'TOEFL':
-                    return packages.filter(p => p.categoryId === 'bahasa' || p.tags?.some(t => t.toLowerCase().includes('toefl') || t.toLowerCase().includes('ielts') || t.toLowerCase().includes('bahasa')) || p.title.toLowerCase().includes('toefl')).length;
-                }
-              })();
+              const count = packagesFor(tab).length;
 
               return (
                 <button
@@ -629,7 +607,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
         </motion.div>
 
         {/* 5-Column Grid Paket Poin */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
           {state.topUpPlans.map((plan, index) => {
             const isPopular = plan.isPopular;
             return (
@@ -639,7 +617,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{ duration: 0.5, delay: index * 0.07, ease: EASE_PREMIUM }}
-                className={`relative rounded-2xl bg-white border p-4.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-[3px] ${
+                className={`relative rounded-2xl bg-white border p-3 sm:p-4.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-[3px] ${
                   isPopular
                     ? 'border-[#0F9E9A] shadow-md shadow-[#0F9E9A]/10 ring-2 ring-[#0F9E9A]/30 hover:ring-[#0F9E9A]/50 hover:shadow-lg'
                     : 'border-slate-200/80 hover:border-[#73BDB2] hover:shadow-lg hover:shadow-slate-100'
@@ -650,18 +628,18 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                     <span className="px-3 py-0.5 rounded-full bg-gradient-to-r from-[#0F9E9A] to-[#0A7370] text-white text-[10px] font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
                       <Sparkles className="w-2.5 h-2.5" />
-                      Terfavorit
+                      Rekomendasi
                     </span>
                   </div>
                 )}
 
                 <div>
                   {/* Top Header inside card */}
-                  <div className="flex items-center justify-between gap-1 mb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
                     <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
                       {plan.name}
                     </span>
-                    {plan.badge && (
+                    {plan.badge && !isPopular && (
                       <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
                         isPopular
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -677,7 +655,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                     <div className="text-xl sm:text-[22px] font-black text-slate-900 tracking-tight">
                       Rp{plan.rupiahPrice.toLocaleString('id-ID')}
                     </div>
-                    <span className="text-[10px] text-slate-400 font-medium">Pembayaran sekali, tanpa masa kedaluwarsa</span>
                   </div>
 
                   {/* Points Box Display */}
@@ -705,21 +682,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
                     )}
                   </div>
 
-                  {/* Feature benefits */}
-                  <ul className="space-y-1.5 text-[11px] text-slate-600 mb-4">
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Dapat digunakan untuk membuka paket tryout premium</span>
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Pembahasan tuntas & kunci jawaban</span>
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Ranking & perankingan nasional</span>
-                    </li>
-                  </ul>
                 </div>
 
                 {/* Buy Button with subtle micro-interaction */}
@@ -772,7 +734,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#0F9E9A] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-800">Internal Platform:</strong> Poin hanya berlaku untuk pembelian akses paket tryout di SimulasiTest dan tidak dapat ditransfer antar akun.
+                  <strong className="text-slate-800">Internal Platform:</strong> Poin hanya berlaku untuk pembelian akses paket tryout di ZonaTest.id dan tidak dapat ditransfer antar akun.
                 </span>
               </div>
             </div>
@@ -794,16 +756,20 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
         </motion.div>
       </section>
 
-      {/* 5. FINAL CALL TO ACTION (Siap Mengukur Kemampuan Ujian Anda?) */}
+      {/* 5. FINAL CALL TO ACTION, with a photo inviting the visitor */}
       <section className="w-full px-4 sm:px-6 lg:px-8">
-        <div data-cta className="p-6 sm:p-8 rounded-2xl bg-[#0F9E9A] text-white text-center space-y-6 relative overflow-hidden shadow-lg">
-          <div className="max-w-2xl mx-auto space-y-4">
+        <div data-cta className="grid grid-cols-1 md:grid-cols-[2fr_3fr] max-w-5xl mx-auto rounded-2xl bg-[#0F9E9A] text-white overflow-hidden shadow-lg">
+          <div className="flex items-end justify-center bg-[#E6F7F6] pt-2">
+            <InvitePhoto signedIn={signedIn} className="w-full max-w-[230px] sm:max-w-[260px] h-auto" />
+          </div>
+
+          <div className="flex flex-col justify-center items-center md:items-start text-center md:text-left gap-2.5 p-5 sm:p-6 lg:px-9">
             <motion.h2
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.55, ease: EASE_PREMIUM }}
-              className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight leading-tight"
+              className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight leading-tight text-balance"
             >
               Siap Mengukur Kemampuan Ujian Anda?
             </motion.h2>
@@ -812,32 +778,32 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenAuth }) =>
               whileInView={{ opacity: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.55, delay: 0.15, ease: EASE_PREMIUM }}
-              className="text-white/90 text-sm sm:text-base leading-relaxed"
+              className="text-white/90 text-[13px] sm:text-sm leading-relaxed max-w-md"
             >
-              Mulai latihan dengan Mini Tryout Gratis 10 butir soal bertimer sekarang, atau jelajahi ratusan bank soal terupdate.
+              Mulai latihan dengan Mini Tryout Gratis 10 butir soal bertimer sekarang, atau pilih paket latihan sesuai target ujian Anda.
             </motion.p>
-          </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.5, delay: 0.28, ease: EASE_PREMIUM }}
-            className="flex flex-wrap items-center justify-center gap-4 pt-2"
-          >
-            <button
-              onClick={() => onNavigate('public-free-tryout')}
-              className="px-4.5 py-2.5 rounded-xl bg-white hover:bg-[#F8FAF9] text-[#0F9E9A] font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: 0.28, ease: EASE_PREMIUM }}
+              className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1"
             >
-              Coba Tryout Gratis Sekarang
-            </button>
-            <button
-              onClick={() => signedIn ? onNavigate(currentUser.role === 'member' ? 'member-dashboard' : 'admin-dashboard') : onOpenAuth('register')}
-              className="px-4.5 py-2.5 rounded-xl bg-[#0C807D] hover:bg-[#095C5A] text-white font-bold text-xs sm:text-sm border border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-            >
-              {signedIn ? 'Buka Dashboard Saya' : 'Daftar & Klaim 35 Poin'}
-            </button>
-          </motion.div>
+              <button
+                onClick={() => signedIn ? onNavigate(currentUser.role === 'member' ? 'member-dashboard' : 'admin-dashboard') : onOpenAuth('register')}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8FAF9] text-[#0F9E9A] font-extrabold text-sm shadow-md hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+              >
+                {signedIn ? 'Buka Dashboard Saya' : 'Daftar & Klaim 35 Poin'}
+              </button>
+              <button
+                onClick={() => onNavigate('public-free-tryout')}
+                className="px-4 py-2.5 rounded-xl bg-[#0C807D] hover:bg-[#095C5A] text-white font-bold text-sm border border-white/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+              >
+                Coba Tryout Gratis
+              </button>
+            </motion.div>
+          </div>
         </div>
       </section>
     </div>
@@ -850,5 +816,38 @@ function AwardIcon({ className }: { className?: string }) {
       <circle cx="12" cy="8" r="6"/>
       <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>
     </svg>
+  );
+}
+
+function HeroChip({ className, delay, icon, children }: { className: string; delay: number; icon: React.ReactNode; children: React.ReactNode }) {
+  const reduceMotion = useReducedMotion();
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1, y: reduceMotion ? 0 : [0, -7, 0] }}
+      transition={{ duration: 0.5, delay, ease: EASE_PREMIUM, y: { duration: 3.6, delay: delay * 2, repeat: Infinity, ease: 'easeInOut' } }}
+      className={`absolute z-10 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#304B47] text-[11px] sm:text-xs font-bold shadow-lg shadow-black/15 whitespace-nowrap ${className}`}
+    >
+      <span className="text-[#0F9E9A]">{icon}</span>
+      {children}
+    </motion.div>
+  );
+}
+
+/** Brush-stroke underline that draws itself when the page opens. */
+function DrawnUnderline() {
+  const reduceMotion = useReducedMotion();
+  const draw = (delay: number, duration: number) => ({
+    initial: reduceMotion ? false as const : { pathLength: 0, opacity: 0 },
+    animate: { pathLength: 1, opacity: 1 },
+    transition: { pathLength: { duration, delay, ease: [0.65, 0, 0.35, 1] as const }, opacity: { duration: 0.01, delay } },
+  });
+
+  return (
+    <span aria-hidden="true" className="pointer-events-none">
+      <svg viewBox="0 0 300 24" preserveAspectRatio="none" fill="none" className="absolute left-0 -bottom-2 sm:-bottom-3 w-full h-3 sm:h-4 overflow-visible">
+        <motion.path d="M4 14 C58 6 132 3 196 6 C236 8 270 9 296 5" stroke="#FFD95A" strokeWidth="6" strokeLinecap="round" {...draw(0.9, 0.9)} />
+      </svg>
+    </span>
   );
 }

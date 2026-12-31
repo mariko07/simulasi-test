@@ -137,6 +137,8 @@ examRoutes.post('/packages/:id/purchase', async c => {
     const ownedRows = await db.select().from(userPackages).where(and(eq(userPackages.packageId, packageId), eq(userPackages.userId, userId), eq(userPackages.status, 'active'))).orderBy(sql`${userPackages.purchasedAt} desc`);
     const existing = ownedRows.find(row => row.expiresAt.getTime() > Date.now() && row.attemptsUsed < row.maxAttempts);
     if (existing) return c.json({ data: existing });
+    const playable = await db.select({ id: questions.id }).from(packageQuestions).innerJoin(questions, eq(packageQuestions.questionId, questions.id)).where(and(eq(packageQuestions.packageId, packageId), inArray(questions.status, ['approved', 'published']))).limit(1);
+    if (!playable.length) return fail(c, 'NO_QUESTIONS', 'Package has no published questions', 409);
     const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!user || user.points < pkg.pointsCost) return fail(c, 'INSUFFICIENT_POINTS', 'Insufficient points', 403);
     const now = new Date(), id = crypto.randomUUID();

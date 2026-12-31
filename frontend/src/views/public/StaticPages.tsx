@@ -16,7 +16,7 @@ export const AboutPage: React.FC<StaticPageProps> = ({ onNavigate }) => {
           Membangun Masa Depan Asesmen Digital yang Terarah & Adil
         </h1>
         <p className="text-base text-[#687D78] leading-relaxed">
-          SimulasiTest didirikan dengan satu misi: menyediakan media latihan ujian berbasis komputer yang transparan, mudah diakses di seluruh Indonesia, dan disertai analisis perbaikan yang nyata.
+          ZonaTest.id didirikan dengan satu misi: menyediakan media latihan ujian berbasis komputer yang transparan, mudah diakses di seluruh Indonesia, dan disertai analisis perbaikan yang nyata.
         </p>
       </div>
 
@@ -24,7 +24,7 @@ export const AboutPage: React.FC<StaticPageProps> = ({ onNavigate }) => {
         <h2 className="text-lg font-bold text-[#304B47]">Mengapa Kami Berbeda?</h2>
         <div className="space-y-3 text-sm text-[#687D78]">
           <p>
-            Banyak platform tryout hanya menampilkan nilai akhir tanpa memberikan konteks pembelajaran. Di SimulasiTest, setiap butir soal dibedah mengapa opsi jawaban benar dipilih dan mengapa opsi lainnya keliru.
+            Banyak platform tryout hanya menampilkan nilai akhir tanpa memberikan konteks pembelajaran. Di ZonaTest.id, setiap butir soal dibedah mengapa opsi jawaban benar dipilih dan mengapa opsi lainnya keliru.
           </p>
           <p>
             Kami juga menerapkan sistem poin tanpa skema langganan jebakan (subscription trap). Anda hanya mengeluarkan poin untuk paket yang benar-benar Anda butuhkan.
@@ -35,7 +35,7 @@ export const AboutPage: React.FC<StaticPageProps> = ({ onNavigate }) => {
       <div className="p-3.5 sm:p-4 rounded-xl bg-[#E5F5ED] border border-[#A8DDD5] flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-[#0F9E9A] shrink-0 mt-0.5" />
         <div className="text-xs text-[#304B47] leading-relaxed">
-          <strong>Pernyataan Independensi:</strong> SimulasiTest adalah entitas independen penyedia media evaluasi belajar dan tidak terafiliasi secara institusional dengan Badan Kepegawaian Negara (BKN), Balai Pengelolaan Pengujian Pendidikan (BP3/SNPMB), Lembaga Pengelola Dana Pendidikan (LPDP), maupun panitia instansi pemerintah lainnya.
+          <strong>Pernyataan Independensi:</strong> ZonaTest.id adalah entitas independen penyedia media evaluasi belajar dan tidak terafiliasi secara institusional dengan Badan Kepegawaian Negara (BKN), Balai Pengelolaan Pengujian Pendidikan (BP3/SNPMB), Lembaga Pengelola Dana Pendidikan (LPDP), maupun panitia instansi pemerintah lainnya.
         </div>
       </div>
     </div>
@@ -47,7 +47,7 @@ export const FaqPage: React.FC<StaticPageProps> = () => {
 
   const faqs = [
     {
-      q: 'Bagaimana cara mendaftar dan mencoba ujian di SimulasiTest?',
+      q: 'Bagaimana cara mendaftar dan mencoba ujian di ZonaTest.id?',
       a: 'Anda dapat mendaftar dengan email dan nomor WhatsApp aktif. Akun baru memperoleh saldo awal sesuai ketentuan yang berlaku. Mini Tryout Gratis dapat dicoba tanpa biaya poin.'
     },
     {
@@ -55,7 +55,7 @@ export const FaqPage: React.FC<StaticPageProps> = () => {
       a: 'Ya. Jawaban tersimpan otomatis di server. Setelah koneksi kembali, buka halaman tryout untuk melanjutkan sesi selama waktu pengerjaan belum habis.'
     },
     {
-      q: 'Apakah nilai tryout di SimulasiTest menjamin kelolosan ujian resmi?',
+      q: 'Apakah nilai tryout di ZonaTest.id menjamin kelolosan ujian resmi?',
       a: 'Skor yang diperoleh pada platform ini merupakan indikator pemahaman internal dan simulasi prediksi. Kami tidak pernah dan tidak berhak memberikan jaminan kelolosan pasti, karena kelulusan seleksi resmi sepenuhnya bergantung pada performa Anda di hari ujian sesungguhnya serta kebijakan panitia seleksi nasional.'
     },
     {
@@ -124,7 +124,7 @@ export const TermsPage: React.FC<StaticPageProps> = () => {
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#304B47]">2. Hak Cipta Konten & Bank Soal</h2>
-          <p>Seluruh naskah soal, opsi pilihan, grafik pendukung, dan penjelasan pembahasan yang tersedia di SimulasiTest dilindungi hak cipta. Dilarang menggandakan, menyebarluaskan, atau mengkomersialkan ulang materi tanpa izin tertulis.</p>
+          <p>Seluruh naskah soal, opsi pilihan, grafik pendukung, dan penjelasan pembahasan yang tersedia di ZonaTest.id dilindungi hak cipta. Dilarang menggandakan, menyebarluaskan, atau mengkomersialkan ulang materi tanpa izin tertulis.</p>
         </section>
 
         <section className="space-y-2">

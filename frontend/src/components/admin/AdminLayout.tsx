@@ -155,7 +155,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ currentView, onNavigat
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              <p className="text-xs text-[#687D78]">Konsol Pusat SimulasiTest</p>
+              <p className="text-xs text-[#687D78]">Konsol Pusat ZonaTest.id</p>
               <h2 className="text-sm font-extrabold text-[#304B47]">
                 {adminMenuItems.find(i => i.id === currentView)?.label || 'Admin Panel'}
               </h2>

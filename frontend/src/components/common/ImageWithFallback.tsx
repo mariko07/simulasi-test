@@ -86,7 +86,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
         </div>
         <p className="text-sm font-semibold tracking-tight">{fallbackText || style.defaultLabel}</p>
         <span className="text-xs opacity-75 mt-1 flex items-center gap-1">
-          <Sparkles className="w-3 h-3" /> SimulasiTest Ilustrasi
+          <Sparkles className="w-3 h-3" /> ZonaTest.id Ilustrasi
         </span>
       </div>
     );

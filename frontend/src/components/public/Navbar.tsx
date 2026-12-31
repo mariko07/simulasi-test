@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
           className="hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 flex items-center cursor-pointer"
           aria-label="ZonaTest.id Beranda"
         >
-          <SimulasiTestLogo variant="light" size="md" />
+          <SimulasiTestLogo variant="light" size="md" className="max-sm:[&_img]:h-[30px]!" />
         </button>
 
         {/* Zone 2: Navigation Links */}
@@ -102,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
             <div className="flex items-center gap-1.5 max-[359px]:hidden">
               <button
                 onClick={() => onOpenAuth('login')}
-                className="px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 rounded-lg transition-colors duration-200 whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer"
+                className="max-sm:hidden px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 rounded-lg transition-colors duration-200 whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer"
               >
                 Masuk
               </button>
@@ -130,9 +130,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onOpenA
       {mobileMenuOpen && (
         <div className="lg:hidden bg-gradient-to-b from-[#0F9E9A] to-[#0A6E6A] border-b border-white/15 px-4 py-4 space-y-2 shadow-2xl text-white animate-fadeIn">
           {!isLoggedIn && (
-            <div className="hidden max-[359px]:flex gap-2 pb-3 border-b border-white/15">
+            <div className="flex sm:hidden gap-2 pb-3 border-b border-white/15">
               <button onClick={() => { onOpenAuth('login'); setMobileMenuOpen(false); }} className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold border border-white/30">Masuk</button>
-              <button onClick={() => { onOpenAuth('register'); setMobileMenuOpen(false); }} className="flex-1 px-3 py-2 rounded-lg text-sm font-bold bg-white text-[#0F9E9A]">Coba Gratis</button>
+              <button onClick={() => { onOpenAuth('register'); setMobileMenuOpen(false); }} className="hidden max-[359px]:block flex-1 px-3 py-2 rounded-lg text-sm font-bold bg-white text-[#0F9E9A]">Coba Gratis</button>
             </div>
           )}
           {navLinks.map((link) => (
